@@ -30,7 +30,7 @@ export const GuideProfileStep = ({ guide, onConfirm }: GuideProfileStepProps) =>
                 <MapPin className="h-3 w-3" />
                 {guide.location}
               </p>
-              <h2 className="text-display mt-1 text-[38px]">{guide.name}</h2>
+              <h2 className="text-display mt-1 text-[32px]">{guide.name}</h2>
             </div>
           </div>
         </div>

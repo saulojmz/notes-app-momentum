@@ -254,7 +254,7 @@ const GuidedPlanner = () => {
         </div>
         <RouteProgress className="mt-3" total={GUIDED_TOTAL} current={step} />
         <div key={step} className="animate-fade-in">
-          <h2 className="text-display mt-8 text-[36px]">{title}</h2>
+          <h2 className="text-display mt-8 text-[30px]">{title}</h2>
           {hint && <p className="mt-2 text-[15px] text-muted-foreground">{hint}</p>}
           <div className={cn("mt-7", (step === 1 || step >= 6) && "max-w-lg", step === 2 && "max-w-md")}>
             <GuidedStepBody step={step} a={a} set={set} wide />

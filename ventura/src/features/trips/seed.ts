@@ -1,5 +1,5 @@
 import { addDays } from "date-fns";
-import { itineraries } from "@/data/mockItineraries";
+import { destinations, itineraries } from "@/data/mockItineraries";
 import { europeanLandmarks } from "@/data/europeanLandmarks";
 import { meetupLocations, mockGuides } from "@/data/mockGuides";
 import { readSavedTrips, saveTrip } from "@/features/planner/trips";
@@ -16,7 +16,7 @@ import { isoDay } from "./schedule";
  * "Reset data" in the prototype clears it and it comes back fresh.
  */
 const SEED_KEY = "ventura_seed";
-const SEED_VERSION = "3";
+const SEED_VERSION = "6";
 
 const base = (id: string) => itineraries.find((i) => i.id === id)!;
 const stop = (s: ItineraryStop, patch: Partial<ItineraryStop>): ItineraryStop => ({ ...s, ...patch });
@@ -139,11 +139,48 @@ const pragueTrip = (start: Date): PlannedTrip => {
   };
 };
 
+/** Older and wishlist trips, so the profile board has a history. */
+const pastTrips = (today: Date): PlannedTrip[] =>
+  (
+    [
+      ["krakow-historic-3day", "Kraków old town", -58],
+      ["tokyo-express-2day", "Tokyo in a weekend", -212],
+      ["barcelona-nightlife-2day", "Barcelona after dark", -410],
+      ["banff-nature-4day", "Banff, one day", null],
+      ["bangkok-temples-3day", "Bangkok temples", null],
+    ] as const
+  ).map(([id, title, offset], i) => {
+    const src = base(id);
+    const dest = destinations.find((d) => d.id === src.destinationId)!;
+    return {
+      ...src,
+      id: `trip-${src.destinationId}`,
+      planned: true,
+      source: "custom",
+      title,
+      author: { name: "Alex Turner", avatar: "" },
+      destinationName: dest.name,
+      country: dest.country,
+      imageUrl: dest.imageUrl || src.imageUrl,
+      summary: src.description,
+      housing: [],
+      keyActivities: src.days.flatMap((d) => d.stops.map((s) => s.name)).slice(0, 3),
+      createdAt: Date.now() - 1000 * 60 * 60 * 24 * (30 + i * 40),
+      startDate: offset === null ? undefined : isoDay(addDays(today, offset)),
+      currency: "£",
+      stays: [],
+      transport: [],
+    } satisfies PlannedTrip;
+  });
+
 export const ensureSeed = () => {
   if (storage.getRaw(SEED_KEY) === SEED_VERSION) return;
   const today = new Date();
-  const mine = readSavedTrips().filter((t) => t.id !== "trip-edinburgh" && t.id !== "trip-prague");
+  const past = pastTrips(today);
+  const seeded = new Set(["trip-edinburgh", "trip-prague", ...past.map((t) => t.id)]);
+  const mine = readSavedTrips().filter((t) => !seeded.has(t.id));
   storage.set("ventura_saved_trips", mine);
+  [...past].reverse().forEach(saveTrip);
   saveTrip(pragueTrip(today));
   saveTrip(edinburghTrip(today));
 

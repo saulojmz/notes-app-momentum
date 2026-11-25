@@ -87,7 +87,7 @@ const ItineraryPreviewPage = () => {
               {planned.source === "guided" ? `${planned.match}% match` : SOURCE[planned.source]}
             </Badge>
           )}
-          <h1 className="text-display mt-3 max-w-[22ch] text-[44px] leading-[1.05]">{it.title}</h1>
+          <h1 className="text-display mt-3 max-w-[22ch] text-[36px] leading-[1.05]">{it.title}</h1>
           <p className="mt-2 text-sm text-on-image/80">
             {place.name}, {place.country}
           </p>

@@ -249,7 +249,7 @@ const TodayPage = () => {
     <div className="pt-safe mx-auto min-h-screen max-w-2xl px-5">
       <header className="pb-5 pt-8">
         <p className="eyebrow">{format(new Date(), "EEEE d MMMM")}</p>
-        <h1 className="text-display mt-2 text-[36px]">{trip ? trip.title : "Today"}</h1>
+        <h1 className="text-display mt-2 text-[30px]">{trip ? trip.title : "Today"}</h1>
         {trip && (
           <p className="mt-1 text-[15px] text-muted-foreground">
             Day {today!.dayIndex + 1} of {trip.days.length} in {trip.destinationName}

@@ -54,7 +54,7 @@ const BookingDetailsPage = () => {
           <Badge variant="success" className="h-7 px-3">
             {booking.status === "confirmed" ? "Confirmed" : "Upcoming"}
           </Badge>
-          <h1 className="text-display mt-3 text-[36px]">Meet {booking.guideName.split(" ")[0]}</h1>
+          <h1 className="text-display mt-3 text-[30px]">Meet {booking.guideName.split(" ")[0]}</h1>
           <p className="mt-1 text-[15px] text-muted-foreground">
             {format(booking.date, "EEEE, MMMM d")} · {booking.time === "ASAP" ? "within ~30 min" : booking.time}
           </p>

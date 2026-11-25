@@ -126,7 +126,7 @@ const ItineraryDetailPage = () => {
             )}
             <Badge variant="glass">{planned?.vibeLabel ?? itinerary.category}</Badge>
           </div>
-          <h1 className="text-display mt-3 text-[36px]">{itinerary.title}</h1>
+          <h1 className="text-display mt-3 text-[30px]">{itinerary.title}</h1>
           <p className="mt-2 text-[13px] text-on-image/75">
             {[place.name, place.country, planned && formatRange(planned)].filter(Boolean).join(" · ")}
           </p>

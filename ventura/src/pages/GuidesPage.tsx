@@ -25,7 +25,7 @@ const GuidesPage = () => {
     <div className="pt-safe mx-auto min-h-screen max-w-2xl px-5">
       <header className="pb-6 pt-8">
         <p className="eyebrow">Local companions</p>
-        <h1 className="text-display mt-2 text-[36px]">Your bookings</h1>
+        <h1 className="text-display mt-2 text-[30px]">Your bookings</h1>
       </header>
 
       {upcomingBookings.length > 0 ? (

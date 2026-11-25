@@ -49,7 +49,7 @@ export const SavedLandmarksView = ({ landmarks, onRemove }: SavedLandmarksViewPr
           <p className="eyebrow">
             {landmarks.length} saved · {countries} {countries === 1 ? 'place' : 'places'}
           </p>
-          <h1 className="text-display mt-2 text-[36px]">Discoveries</h1>
+          <h1 className="text-display mt-2 text-[30px]">Discoveries</h1>
         </header>
 
         <ChipRow className="mb-6">

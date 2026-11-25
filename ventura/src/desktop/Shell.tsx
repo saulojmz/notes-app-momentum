@@ -95,7 +95,7 @@ export const PageHeader = ({ eyebrow, title, children, className }: { eyebrow?: 
   <header className={cn("flex items-end justify-between gap-6 pb-8", className)}>
     <div className="min-w-0 space-y-2">
       {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-      <h1 className="text-display text-[44px] leading-[1.05]">{title}</h1>
+      <h1 className="text-display text-[36px] leading-[1.05]">{title}</h1>
     </div>
     {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
   </header>

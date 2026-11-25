@@ -55,7 +55,7 @@ If you find yourself needing one, add a token instead.
 ### Type
 | Token / class | Use |
 | --- | --- |
-| `--font-display` · `.text-display` | Instrument Serif 400 — page titles (36px), hero names, key figures |
+| `--font-display` · `.text-display` | Instrument Sans 500, tracking −0.025em — page titles (30px phone, 36px desktop), hero names, key figures. The serif is parked for now: to bring it back, point `--font-display` at Instrument Serif, set weight 400 and re-import `@fontsource/instrument-serif` in both `main.tsx` files |
 | `--font-sans` · `.text-title` | Instrument Sans — UI, body, card and section titles (500) |
 | `.eyebrow`, `.meta` | 13px muted sans, sentence case |
 | `tabular-nums` | Every time, price, count and score |
@@ -116,7 +116,7 @@ to serve `desktop.html` for `/desktop/*`, the same way the dev server does (`vit
   an Edinburgh trip running now, a Prague trip coming up, three saved places and a guide booking.
 
 **Desktop layout.** A 248px sidebar (product name, one primary action, navigation, account) and fluid
-content capped at 1200–1440px. Page titles are Instrument Serif at 44px. Rows in the sidebar are 36px.
+content capped at 1200–1440px. Page titles are 36px. Rows in the sidebar are 36px.
 The same tokens, kit components and the dashed route line are used throughout; `TripMap`
 (`src/components/map/TripMap.tsx`) plots stops from their coordinates with the highlighted day in the accent.
 

@@ -108,7 +108,7 @@ const ResearchMapPage = () => {
       <aside className="flex min-h-0 flex-col border-r border-border">
         <div className="space-y-1 px-6 pb-5 pt-8">
           <p className="eyebrow">Map</p>
-          <h1 className="text-display text-[36px] leading-tight">Edinburgh</h1>
+          <h1 className="text-display text-[30px] leading-tight">Edinburgh</h1>
           <p className="flex items-start gap-1.5 pt-1 text-[13px] text-muted-foreground">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
             Planning view. Your location and walking times are on the phone.

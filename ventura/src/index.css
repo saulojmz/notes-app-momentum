@@ -71,8 +71,8 @@
     --cat-food: 16 58% 44%;
     --cat-cafes: 28 34% 34%;
 
-    /* Type: Instrument Sans for the interface, Instrument Serif for large headlines only */
-    --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+    /* Type: Instrument Sans for everything; large headings use .text-display (500, tighter tracking) */
+    --font-display: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
     --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -186,11 +186,12 @@
  */
 @layer components {
   /* Type */
+  /* Large headings and key figures. Sans for now (the serif is parked): weight 500, tightened for size. */
   .text-display {
     font-family: var(--font-display);
-    font-weight: 400;
-    letter-spacing: -0.01em;
-    line-height: 1.05;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
   }
   /* Card and section titles: the interface face, not the display serif */
   .text-title {

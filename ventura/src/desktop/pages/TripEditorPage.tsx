@@ -322,7 +322,7 @@ const CostPanel = ({ trip }: { trip: PlannedTrip }) => {
     <section className="surface space-y-4 p-4">
       <div>
         <p className="meta">Cost per person</p>
-        <p className="text-display text-[40px] leading-none tabular-nums">{total(c.total, trip.currency)}</p>
+        <p className="text-display text-[34px] leading-none tabular-nums">{total(c.total, trip.currency)}</p>
       </div>
       <dl className="space-y-2.5">
         {rows.map((r) => (
@@ -515,7 +515,7 @@ const TripEditorPage = () => {
               aria-label="Trip name"
               value={trip.title}
               onChange={(e) => commit({ ...trip, title: e.target.value })}
-              className="text-display -ml-1.5 w-full px-1.5 py-0.5 text-[44px] leading-tight"
+              className="text-display -ml-1.5 w-full px-1.5 py-0.5 text-[36px] leading-tight"
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Popover open={dateOpen} onOpenChange={setDateOpen}>

@@ -67,7 +67,7 @@ export const BookingSummaryStep = ({ guide, date, time, duration, partySize, mee
               £{guide.hourlyRate} × {duration}h × {people}
             </p>
           </div>
-          <p className="text-display text-[36px] tabular-nums">£{totalCost}</p>
+          <p className="text-display text-[30px] tabular-nums">£{totalCost}</p>
         </div>
       </div>
 

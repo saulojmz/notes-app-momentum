@@ -62,7 +62,7 @@ const DestinationPage = () => {
           <p className="text-sm text-on-image/80">
             {dest.country} · {dest.continent}
           </p>
-          <h1 className="text-display mt-1 text-[56px] leading-none">{dest.name}</h1>
+          <h1 className="text-display mt-1 text-[48px] leading-none">{dest.name}</h1>
         </div>
       </div>
 

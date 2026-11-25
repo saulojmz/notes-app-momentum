@@ -101,7 +101,7 @@ export const LandmarkDetailPanel = ({ landmark, onClose, isSaved = false, onSave
           <div className="space-y-5 px-5 pb-10 pt-6">
             <div className="space-y-3">
               <Badge variant="secondary">{landmark.category}</Badge>
-              <h2 className="text-display text-[36px]">{landmark.name}</h2>
+              <h2 className="text-display text-[30px]">{landmark.name}</h2>
               <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
                 <MapPin className="h-3.5 w-3.5" />
                 {landmark.location} · {landmark.distance}
