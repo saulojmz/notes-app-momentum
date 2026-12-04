@@ -1,5 +1,5 @@
 import { useStash } from '@/store';
-import { api, isMac, modKey } from '@/lib/api';
+import { api, isMac, modKey, revealLabel } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 
 export function SettingsView() {
@@ -16,10 +16,10 @@ export function SettingsView() {
 
       <section className="mt-10">
         <h2 className="text-[15px] font-medium text-fg">Library</h2>
-        <p className="mt-1 text-fg-2">Every board is a folder here and every pin is a file in it. Open it in Finder, back it up, sync it, or point another tool at it.</p>
+        <p className="mt-1 text-fg-2">Every board is a folder here and every pin is a file in it. Open it in your file browser, back it up, sync it, or point another tool at it.</p>
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-line bg-card p-3">
           <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg" title={settings.libraryPath}>{settings.libraryPath}</code>
-          <button className="btn btn-ghost" onClick={() => void api().revealLibrary()}>{isMac() ? 'Show in Finder' : 'Show folder'}</button>
+          <button className="btn btn-ghost" onClick={() => void api().revealLibrary()}>{revealLabel()}</button>
           <button className="btn" onClick={() => void chooseLibrary()}>Change…</button>
         </div>
         <dl className="mt-4 grid grid-cols-3 gap-4">

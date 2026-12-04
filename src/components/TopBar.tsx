@@ -2,7 +2,7 @@ import { forwardRef } from 'react';
 import { MoreHorizontal, Search, X } from 'lucide-react';
 import type { Board } from '@shared/types';
 import { useStash } from '@/store';
-import { api, isMac } from '@/lib/api';
+import { api, revealLabel } from '@/lib/api';
 import { Menu } from './Menu';
 
 interface Props { board: Board | null; count: number; selectedCount: number; onRename: () => void; onDeleteBoard: () => void; onDeleteSelected: () => void; onMoveSelected: () => void }
@@ -21,7 +21,7 @@ export const TopBar = forwardRef<HTMLInputElement, Props>(function TopBar({ boar
         {board && (
           <Menu label="Board actions" className="-ml-1" align="left" items={[
             { label: 'Rename', onSelect: onRename },
-            { label: isMac() ? 'Show in Finder' : 'Show folder', onSelect: () => void api().revealPath(board.folder) },
+            { label: revealLabel(), onSelect: () => void api().revealPath(board.folder) },
             'separator',
             { label: 'Move board to Trash', danger: true, onSelect: onDeleteBoard },
           ]}>

@@ -23,3 +23,9 @@ export function isMac(): boolean {
 export function modKey(): string {
   return isMac() ? '⌘' : 'Ctrl+';
 }
+
+/** What the OS calls its file browser. */
+export function revealLabel(): string {
+  const platform = api().platform;
+  return platform === 'darwin' ? 'Show in Finder' : platform === 'win32' ? 'Show in Explorer' : 'Show folder';
+}

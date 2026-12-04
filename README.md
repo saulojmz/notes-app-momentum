@@ -6,13 +6,14 @@ Built with Electron, React, TypeScript, Vite and Tailwind.
 
 ## What it does
 
-- **Boards** are folders inside one library directory (default `~/Pictures/Stash`). Open it in Finder, back it up, sync it.
-- **Save with one gesture**: drag an image from a browser or Finder onto the window or onto a board name, or press ⌘V with an image or links on the clipboard.
+- **Boards** are folders inside one library directory (default: your Pictures folder, `Stash` inside it). Open it in Explorer or Finder, back it up, sync it.
+- **Save with one gesture**: drag an image from a browser or from a file window onto the window or onto a board name, or press ⌘V with an image or links on the clipboard.
 - **Links become images**: paste a pin, post, Are.na block or page URL and Stash fetches its main image (Open Graph image or a direct image link), keeping the source URL.
 - **Bring in existing boards** from Pinterest, X bookmarks, Are.na or any page with the bookmarklet: it copies every large image on the page you are looking at, with its link, to your clipboard. Switch to Stash and paste.
 - **A folder of images** becomes a board with the same name.
 - **Honest import**: every item shows as it downloads. One that fails keeps its link, says why, and can be retried.
-- **Search** across titles, source sites and board names. Multi-select, move between boards, trash (to the system Trash).
+- **Search** across titles, source sites and board names. Multi-select, move between boards, trash (to the Recycle Bin or Trash).
+- **Windows, macOS and Linux.** Shortcuts use Ctrl on Windows and Linux, ⌘ on macOS.
 
 ## Run it
 
@@ -23,7 +24,7 @@ pnpm dev          # Vite + Electron, with reload
 
 ```bash
 pnpm build        # type-check and bundle
-pnpm dist         # package with electron-builder (dmg/zip, nsis, AppImage)
+pnpm dist         # package with electron-builder: an NSIS installer on Windows, dmg/zip on macOS, AppImage on Linux
 ```
 
 The renderer also runs on its own in a browser at `http://localhost:5173` with an in-memory stand-in for the Electron bridge, which is handy for UI work.
@@ -48,7 +49,7 @@ src/
 Library on disk:
 
 ```
-~/Pictures/Stash/
+Pictures/Stash/   (C:\Users\you\Pictures\Stash on Windows, ~/Pictures/Stash elsewhere)
   Graphic design/        one folder per board, image files inside
   Font inspo/
   .stash/index.json      boards and pins (title, source URL, size, hash, status)

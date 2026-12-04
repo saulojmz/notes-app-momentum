@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, X } from 'lucide-react';
 import type { Pin } from '@shared/types';
 import { pinSrc, useStash } from '@/store';
-import { api, isMac } from '@/lib/api';
+import { api, isMac, revealLabel } from '@/lib/api';
 import { formatBytes, formatDate } from '@/lib/format';
 import { Menu } from './Menu';
 
@@ -55,7 +55,7 @@ export function Viewer({ pins, onDelete }: Props) {
             </button>
           )}
           <Menu label="More" items={[
-            { label: isMac() ? 'Show in Finder' : 'Show folder', onSelect: () => { if (pin.file) void api().revealPath(pin.file); } },
+            { label: revealLabel(), onSelect: () => { if (pin.file) void api().revealPath(pin.file); } },
             { label: 'Move to board…', onSelect: () => askMove([pin.id]) },
             'separator',
             { label: 'Move to Trash', danger: true, onSelect: () => onDelete([pin.id]) },

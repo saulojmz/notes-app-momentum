@@ -61,7 +61,7 @@ function buildMenu(): void {
         { label: 'New Board', accelerator: 'CmdOrCtrl+N', click: () => send('new-board') },
         { label: 'Import…', accelerator: 'CmdOrCtrl+I', click: () => send('import') },
         { type: 'separator' },
-        { label: 'Show Library in Finder', click: () => { void shell.openPath(library.root); } },
+        { label: isMac ? 'Show Library in Finder' : 'Show Library Folder', click: () => { void shell.openPath(library.root); } },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' },
       ],
