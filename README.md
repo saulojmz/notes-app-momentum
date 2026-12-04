@@ -1,194 +1,68 @@
-# Electron Note Taking App
+# Stash
 
-A premium-feeling offline note-taking desktop application built with Electron, React, TypeScript, and Tailwind CSS. Features a modern, minimal UI inspired by Notion, with full offline functionality and local file storage.
+A local image board for your desktop. See something online, drag it or paste it into a board, and it is yours: a plain file in a plain folder, with the page it came from remembered. Dark, simple, no account.
 
-## Features
+Built with Electron, React, TypeScript, Vite and Tailwind.
 
-- **Offline-First**: All notes are stored locally on your machine - no cloud required
-- **Auto-Save**: Notes are automatically saved as you type (debounced 500ms)
-- **Command Palette**: Quick access to all actions via ⌘K / Ctrl+K
-- **Modern UI**: Built with Tailwind CSS and shadcn/ui components
-- **Keyboard Shortcuts**: 
-  - ⌘N / Ctrl+N: Create new note
-  - ⌘S / Ctrl+S: Manual save
-  - ⌘K / Ctrl+K: Open command palette
-- **Search**: Quickly find notes by title
-- **Rich UX**: Loading states, empty states, toast notifications, and smooth transitions
+## What it does
 
-## Tech Stack
+- **Boards** are folders inside one library directory (default `~/Pictures/Stash`). Open it in Finder, back it up, sync it.
+- **Save with one gesture**: drag an image from a browser or Finder onto the window or onto a board name, or press ⌘V with an image or links on the clipboard.
+- **Links become images**: paste a pin, post, Are.na block or page URL and Stash fetches its main image (Open Graph image or a direct image link), keeping the source URL.
+- **Bring in existing boards** from Pinterest, X bookmarks, Are.na or any page with the bookmarklet: it copies every large image on the page you are looking at, with its link, to your clipboard. Switch to Stash and paste.
+- **A folder of images** becomes a board with the same name.
+- **Honest import**: every item shows as it downloads. One that fails keeps its link, says why, and can be retried.
+- **Search** across titles, source sites and board names. Multi-select, move between boards, trash (to the system Trash).
 
-- **Electron**: Desktop app framework
-- **React + TypeScript**: UI framework with type safety
-- **Vite**: Build tool and dev server
-- **Tailwind CSS**: Utility-first styling
-- **shadcn/ui**: High-quality React components built on Radix UI
-- **Zustand**: Lightweight state management
-- **date-fns**: Date formatting utilities
+## Run it
 
-## Project Structure
-
-```
-MomentumWorkshop/
-├── electron/              # Electron main process
-│   ├── main.ts           # Main process entry point
-│   ├── preload.ts        # Preload script (exposes window.api)
-│   └── ipc.ts            # IPC handlers (filesystem operations)
-├── src/                   # React renderer process
-│   ├── components/       # React components
-│   │   ├── ui/          # shadcn/ui components
-│   │   ├── Sidebar.tsx  # Notes list sidebar
-│   │   ├── Editor.tsx   # Note editor
-│   │   ├── TopBar.tsx   # Top bar with actions
-│   │   └── ...
-│   ├── features/
-│   │   └── notes/
-│   │       └── store.ts  # Zustand store
-│   ├── hooks/            # Custom React hooks
-│   ├── lib/              # Utilities and API wrapper
-│   └── styles/           # Global styles
-├── shared/                # Shared TypeScript types
-│   └── types.ts
-└── package.json
-```
-
-## Architecture
-
-### Process Separation
-
-The app follows Electron's security best practices:
-
-- **Main Process** (`electron/main.ts`): Handles filesystem operations, window management, and IPC handlers
-- **Preload Script** (`electron/preload.ts`): Exposes a secure `window.api` interface
-- **Renderer Process** (`src/`): React app with UI components and state management
-
-### IPC Communication Flow
-
-```
-Renderer → window.api.method() → Preload → IPC → Main Process → Filesystem
-```
-
-### Data Storage
-
-Notes are stored locally in:
-- **Location**: `{app.getPath('userData')}/notes/`
-- **Structure**:
-  - `notes-index.json`: Metadata index for fast listing
-  - `notes/{id}.md`: Individual note files (Markdown format)
-
-Each note contains:
-- `id`: UUID
-- `title`: Note title
-- `content`: Note body
-- `createdAt`: Creation timestamp
-- `updatedAt`: Last modification timestamp
-- `filepath`: Full file path
-
-## Setup Instructions
-
-### Prerequisites
-
-- Node.js 18+ and pnpm (or npm/yarn)
-
-### Installation
-
-1. Install dependencies:
 ```bash
 pnpm install
+pnpm dev          # Vite + Electron, with reload
 ```
 
-2. Start development server:
 ```bash
-pnpm dev
+pnpm build        # type-check and bundle
+pnpm dist         # package with electron-builder (dmg/zip, nsis, AppImage)
 ```
 
-This will:
-- Start the Vite dev server on `http://localhost:5173`
-- Launch Electron with hot reload enabled
+The renderer also runs on its own in a browser at `http://localhost:5173` with an in-memory stand-in for the Electron bridge, which is handy for UI work.
 
-### Building
+## Layout
 
-To build for production:
-```bash
-pnpm build
+```
+electron/
+  main.ts        window, menu, stash:// protocol that serves library files
+  preload.ts     the window.stash bridge
+  ipc.ts         IPC handlers
+  library.ts     boards as folders, pins, thumbnails, the JSON index
+  ingest.ts      one queue for every import route: files, bytes, URLs, pages
+shared/types.ts  types shared by both processes
+src/
+  App.tsx        shell, drag and drop, paste, keyboard
+  store.ts       zustand store and selectors
+  components/    Sidebar, TopBar, Grid, PinCard, Viewer, ImportView, SettingsView, dialogs
+  lib/           bridge, clipboard parsing, the bookmarklet source
 ```
 
-This will:
-- Compile TypeScript
-- Build the React app
-- Bundle Electron files
-- Create distributable packages
+Library on disk:
 
-## IPC API Contract
+```
+~/Pictures/Stash/
+  Graphic design/        one folder per board, image files inside
+  Font inspo/
+  .stash/index.json      boards and pins (title, source URL, size, hash, status)
+  .stash/thumbs/         640px JPEG thumbnails for the grid
+```
 
-The preload script exposes `window.api` with the following methods:
+## Import routes, and why these
 
-### `listNotes(): Promise<NoteMetadata[]>`
-Returns all notes sorted by `updatedAt` (descending).
+Import was pressure-tested by a five-advisor council (contrarian, first principles, expansionist, outsider, executor) with peer review. The verdict: import is a one-time migration of a few hundred pins, so it gets one ingest primitive with thin adapters, not a connector per platform.
 
-### `readNote(id: string): Promise<Note>`
-Reads a single note by ID.
+- **Paste links** and **the bookmarklet** share one code path. The bookmarklet avoids a localhost server and extension stores, and nothing on the page's content-security policy can block a clipboard write.
+- **Drop a folder** covers anything already downloaded.
+- **Not in v1**: Pinterest and X data exports (they contain links, not images, and arrive hours or days later), fetching a board by URL (a scraper in disguise), and a background clipboard watcher. The export zips remain a possible later adapter on the same queue.
 
-### `createNote(initialTitle?: string): Promise<Note>`
-Creates a new note with optional initial title. Returns the created note.
+## Privacy
 
-### `updateNote(id: string, updates: { title?: string; content?: string }): Promise<void>`
-Updates note title and/or content. Auto-saves are debounced.
-
-### `renameNote(id: string, newTitle: string): Promise<void>`
-Renames a note. Validates title (non-empty, max 200 chars).
-
-### `deleteNote(id: string): Promise<void>`
-Deletes a note and removes its file.
-
-### `revealNotesFolder(): Promise<void>`
-Opens the notes folder in the system file explorer.
-
-## Security Considerations
-
-1. **Context Isolation**: Enabled - renderer has no direct Node access
-2. **Node Integration**: Disabled - all Node APIs accessed via IPC
-3. **IPC Validation**: All inputs validated in main process
-4. **Path Sanitization**: Notes stored only in app-controlled directory
-5. **Atomic Writes**: File operations use temp files + rename for safety
-
-## Development
-
-### Key Files
-
-- `electron/main.ts`: Electron window setup and lifecycle
-- `electron/ipc.ts`: Filesystem operations and IPC handlers
-- `electron/preload.ts`: Secure API bridge
-- `src/features/notes/store.ts`: Zustand store with all note operations
-- `src/components/Editor.tsx`: Note editor with auto-save
-- `src/components/Sidebar.tsx`: Notes list with search
-
-### Adding Features
-
-The architecture is designed for extensibility:
-
-- **Markdown Preview**: Ready to add (content already stored as Markdown)
-- **Tags/Categories**: Extend `Note` type and add filtering UI
-- **Rich Text Editor**: Replace textarea with TipTap/ProseMirror
-- **Export**: Add IPC handler for export functionality
-- **Themes**: Already supports dark mode via shadcn theme system
-
-## Troubleshooting
-
-### Notes not loading
-- Check that the notes directory exists: `{userData}/notes/`
-- Verify `notes-index.json` is valid JSON
-- Check console for errors (DevTools: ⌘+Option+I / Ctrl+Shift+I)
-
-### Auto-save not working
-- Check browser console for errors
-- Verify filesystem permissions
-- Check disk space
-
-### IPC errors
-- Ensure preload script is loaded (check DevTools console)
-- Verify `window.api` is available in renderer
-- Check main process logs
-
-## License
-
-MIT
+No account, no telemetry. The only network use is downloading an image from a link you gave Stash. Deleted pins and boards go to the system Trash.

@@ -1,99 +1,88 @@
-import { app, ipcMain } from 'electron';
-import * as fs from 'fs/promises';
+import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import * as path from 'path';
-import { v4 as uuidv4 } from 'uuid';
-import type { Note, NoteMetadata, NotesIndex } from '../shared/types';
+import type { IngestRequest, LibraryEvent, Pin, Settings } from '../shared/types';
+import { Ingest } from './ingest';
+import { Library } from './library';
 
-function getNotesDir(): string {
-  return path.join(app.getAppPath(), 'notes');
+export const library = new Library();
+
+function broadcast(event: LibraryEvent): void {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('stash:event', event);
 }
 
-function getIndexFile(): string {
-  return path.join(getNotesDir(), 'notes-index.json');
-}
-
-async function ensureNotesDir(): Promise<void> {
-  await fs.mkdir(getNotesDir(), { recursive: true });
-}
-
-async function readIndex(): Promise<NotesIndex> {
-  try {
-    const data = await fs.readFile(getIndexFile(), 'utf-8');
-    return JSON.parse(data);
-  } catch {
-    return {};
-  }
-}
-
-async function writeIndex(index: NotesIndex): Promise<void> {
-  await fs.writeFile(getIndexFile(), JSON.stringify(index, null, 2), 'utf-8');
-}
-
-async function readNoteFile(id: string): Promise<Note> {
-  const filepath = path.join(getNotesDir(), `${id}.json`);
-  const content = await fs.readFile(filepath, 'utf-8');
-  return JSON.parse(content) as Note;
-}
-
-async function writeNoteFile(note: Note): Promise<void> {
-  const filepath = path.join(getNotesDir(), `${note.id}.json`);
-  await fs.writeFile(filepath, JSON.stringify(note, null, 2), 'utf-8');
-}
+const ingest = new Ingest(library, (pin: Pin) => broadcast({ type: 'pin', pin: { ...pin } }));
+ingest.onRemoved = (id) => broadcast({ type: 'pin-removed', id });
+library.onChange = (e) => broadcast(e.type === 'boards' ? { type: 'boards', boards: [...library.boards] } : { type: 'reload' });
 
 export function setupIPC(): void {
-  ensureNotesDir().catch(console.error);
+  ipcMain.handle('stash:getState', () => library.state());
 
-  ipcMain.handle('list-notes', async (): Promise<NoteMetadata[]> => {
-    await ensureNotesDir();
-    const index = await readIndex();
-    return Object.values(index).sort(
-      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
+  ipcMain.handle('stash:createBoard', (_e, name: string) => library.createBoard(name));
+  ipcMain.handle('stash:renameBoard', (_e, id: string, name: string) => library.renameBoard(id, name));
+  ipcMain.handle('stash:deleteBoard', (_e, id: string) => library.deleteBoard(id));
+
+  ipcMain.handle('stash:ingest', (_e, req: IngestRequest) => ingest.enqueue(req));
+  ipcMain.handle('stash:retryPins', (_e, ids: string[]) => ingest.retry(ids));
+  ipcMain.handle('stash:deletePins', async (_e, ids: string[]) => {
+    await library.deletePins(ids);
+    for (const id of ids) broadcast({ type: 'pin-removed', id });
+  });
+  ipcMain.handle('stash:movePins', async (_e, ids: string[], boardId: string) => {
+    for (const pin of await library.movePins(ids, boardId)) broadcast({ type: 'pin', pin: { ...pin } });
+  });
+  ipcMain.handle('stash:updatePin', async (_e, id: string, patch: Partial<Pick<Pin, 'title' | 'width' | 'height'>>) => {
+    const pin = await library.updatePin(id, patch);
+    if (pin) broadcast({ type: 'pin', pin: { ...pin } });
   });
 
-  ipcMain.handle('read-note', async (_event, id: string): Promise<Note> => {
-    await ensureNotesDir();
-    return await readNoteFile(id);
+  ipcMain.handle('stash:pickFolder', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const res = await dialog.showOpenDialog(win!, { properties: ['openDirectory'], title: 'Choose a folder of images' });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('stash:pickImages', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const res = await dialog.showOpenDialog(win!, {
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'svg', 'heic', 'tif', 'tiff'] }],
+    });
+    return res.canceled ? [] : res.filePaths;
   });
 
-  ipcMain.handle('create-note', async (): Promise<Note> => {
-    await ensureNotesDir();
-    const id = uuidv4();
-    const now = new Date().toISOString();
-    const note: Note = { id, title: 'Untitled', content: '', createdAt: now, updatedAt: now };
-
-    await writeNoteFile(note);
-    const index = await readIndex();
-    index[id] = { id, title: note.title, createdAt: now, updatedAt: now };
-    await writeIndex(index);
-
-    return note;
+  ipcMain.handle('stash:revealPath', (_e, relative: string) => {
+    const abs = library.absolute(relative);
+    if (abs) shell.showItemInFolder(abs);
   });
+  ipcMain.handle('stash:revealLibrary', () => shell.openPath(library.root));
+  ipcMain.handle('stash:openExternal', (_e, url: string) => {
+    if (/^https?:\/\//i.test(url)) return shell.openExternal(url);
+  });
+  ipcMain.handle('stash:readClipboardText', () => clipboard.readText());
 
-  ipcMain.handle('update-note', async (_event, id: string, updates: { title?: string; content?: string }): Promise<void> => {
-    await ensureNotesDir();
-    const note = await readNoteFile(id);
-    const updatedNote: Note = {
-      ...note,
-      ...(updates.title !== undefined && { title: updates.title || 'Untitled' }),
-      ...(updates.content !== undefined && { content: updates.content }),
-      updatedAt: new Date().toISOString(),
-    };
-
-    await writeNoteFile(updatedNote);
-    const index = await readIndex();
-    if (index[id]) {
-      index[id] = { ...index[id], title: updatedNote.title, updatedAt: updatedNote.updatedAt };
-      await writeIndex(index);
+  ipcMain.handle('stash:chooseLibrary', async (e): Promise<Settings | null> => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const res = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Choose where Stash keeps your images',
+      defaultPath: path.dirname(library.root),
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const target = res.filePaths[0];
+    if (path.resolve(target) === path.resolve(library.root)) return null;
+    const hasContent = library.pins.length > 0 || library.boards.length > 0;
+    let move = false;
+    if (hasContent && (await library.isEmptyDir(target))) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'question',
+        message: 'Move your library to the new folder?',
+        detail: `Your boards and images are in ${library.root}. Moving copies them into ${target}. Switching leaves them where they are and starts the new folder empty.`,
+        buttons: ['Move', 'Just switch', 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (response === 2) return null;
+      move = response === 0;
     }
-  });
-
-  ipcMain.handle('delete-note', async (_event, id: string): Promise<void> => {
-    await ensureNotesDir();
-    const filepath = path.join(getNotesDir(), `${id}.json`);
-    try { await fs.unlink(filepath); } catch {}
-    const index = await readIndex();
-    delete index[id];
-    await writeIndex(index);
+    return library.setLibraryPath(target, move);
   });
 }

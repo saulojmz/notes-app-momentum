@@ -1,12 +1,34 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { IngestRequest, LibraryEvent, MenuAction, Pin, StashApi } from '../shared/types';
 
-const api = {
-  listNotes: () => ipcRenderer.invoke('list-notes'),
-  readNote: (id: string) => ipcRenderer.invoke('read-note', id),
-  createNote: () => ipcRenderer.invoke('create-note'),
-  updateNote: (id: string, updates: { title?: string; content?: string }) =>
-    ipcRenderer.invoke('update-note', id, updates),
-  deleteNote: (id: string) => ipcRenderer.invoke('delete-note', id),
+const api: StashApi = {
+  platform: process.platform,
+  getState: () => ipcRenderer.invoke('stash:getState'),
+  onEvent: (cb: (e: LibraryEvent) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, event: LibraryEvent) => cb(event);
+    ipcRenderer.on('stash:event', listener);
+    return () => ipcRenderer.removeListener('stash:event', listener);
+  },
+  onMenu: (cb: (action: MenuAction) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, action: MenuAction) => cb(action);
+    ipcRenderer.on('stash:menu', listener);
+    return () => ipcRenderer.removeListener('stash:menu', listener);
+  },
+  createBoard: (name: string) => ipcRenderer.invoke('stash:createBoard', name),
+  renameBoard: (id: string, name: string) => ipcRenderer.invoke('stash:renameBoard', id, name),
+  deleteBoard: (id: string) => ipcRenderer.invoke('stash:deleteBoard', id),
+  ingest: (req: IngestRequest) => ipcRenderer.invoke('stash:ingest', req),
+  retryPins: (ids: string[]) => ipcRenderer.invoke('stash:retryPins', ids),
+  deletePins: (ids: string[]) => ipcRenderer.invoke('stash:deletePins', ids),
+  movePins: (ids: string[], boardId: string) => ipcRenderer.invoke('stash:movePins', ids, boardId),
+  updatePin: (id: string, patch: Partial<Pick<Pin, 'title' | 'width' | 'height'>>) => ipcRenderer.invoke('stash:updatePin', id, patch),
+  pickFolder: () => ipcRenderer.invoke('stash:pickFolder'),
+  pickImages: () => ipcRenderer.invoke('stash:pickImages'),
+  revealPath: (rel: string) => ipcRenderer.invoke('stash:revealPath', rel),
+  revealLibrary: () => ipcRenderer.invoke('stash:revealLibrary'),
+  openExternal: (url: string) => ipcRenderer.invoke('stash:openExternal', url),
+  readClipboardText: () => ipcRenderer.invoke('stash:readClipboardText'),
+  chooseLibrary: () => ipcRenderer.invoke('stash:chooseLibrary'),
 };
 
-contextBridge.exposeInMainWorld('api', api);
+contextBridge.exposeInMainWorld('stash', api);

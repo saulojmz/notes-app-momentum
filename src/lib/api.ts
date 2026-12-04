@@ -1,39 +1,25 @@
-import type { Note, NoteMetadata } from '@shared/types';
+import type { StashApi } from '@shared/types';
+import { createMockApi } from './mockApi';
 
 declare global {
-  interface Window {
-    api: {
-      listNotes: () => Promise<NoteMetadata[]>;
-      readNote: (id: string) => Promise<Note>;
-      createNote: () => Promise<Note>;
-      updateNote: (id: string, updates: { title?: string; content?: string }) => Promise<void>;
-      deleteNote: (id: string) => Promise<void>;
-    };
-  }
+  interface Window { stash?: StashApi }
 }
 
-async function waitForApi(): Promise<Window['api']> {
-  if (window.api) return window.api;
+let cached: StashApi | null = null;
 
-  return new Promise((resolve, reject) => {
-    const start = Date.now();
-    const interval = setInterval(() => {
-      if (window.api) {
-        clearInterval(interval);
-        resolve(window.api);
-      } else if (Date.now() - start > 10000) {
-        clearInterval(interval);
-        reject(new Error('Electron API not available'));
-      }
-    }, 100);
-  });
+/** The preload bridge in Electron; an in-memory stand-in when the renderer runs alone in a browser. */
+export function api(): StashApi {
+  if (cached) return cached;
+  if (window.stash) return (cached = window.stash);
+  if (import.meta.env.DEV) return (cached = createMockApi());
+  throw new Error('Stash bridge is not available');
 }
 
-export const api = {
-  listNotes: async () => (await waitForApi()).listNotes(),
-  readNote: async (id: string) => (await waitForApi()).readNote(id),
-  createNote: async () => (await waitForApi()).createNote(),
-  updateNote: async (id: string, updates: { title?: string; content?: string }) =>
-    (await waitForApi()).updateNote(id, updates),
-  deleteNote: async (id: string) => (await waitForApi()).deleteNote(id),
-};
+export function isMac(): boolean {
+  return api().platform === 'darwin';
+}
+
+/** The modifier key as people see it on their keyboard. */
+export function modKey(): string {
+  return isMac() ? '⌘' : 'Ctrl+';
+}

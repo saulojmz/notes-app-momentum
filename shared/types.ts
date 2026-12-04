@@ -1,18 +1,103 @@
-export interface Note {
+export type PinStatus = 'ready' | 'pending' | 'failed';
+
+export interface Board {
   id: string;
-  title: string;
-  content: string;
+  name: string;
+  /** Folder name inside the library, derived from the name. */
+  folder: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface NoteMetadata {
+export interface Pin {
   id: string;
+  boardId: string;
+  /** Path relative to the library root, null until the image is saved. */
+  file: string | null;
+  /** Relative path of a JPEG thumbnail, when one could be made. */
+  thumb: string | null;
+  width: number;
+  height: number;
   title: string;
-  updatedAt: string;
-  createdAt: string;
+  sourceUrl: string | null;
+  sourceDomain: string | null;
+  addedAt: string;
+  status: PinStatus;
+  error?: string;
+  hash?: string;
+  bytes?: number;
+  mime?: string;
 }
 
-export interface NotesIndex {
-  [id: string]: NoteMetadata;
+export interface LibraryIndex {
+  version: 1;
+  boards: Board[];
+  pins: Pin[];
+}
+
+export interface Settings {
+  libraryPath: string;
+}
+
+export interface LibraryState {
+  settings: Settings;
+  boards: Board[];
+  pins: Pin[];
+}
+
+/** Everything an import route produces: one of these per image. */
+export type IngestInput =
+  | { kind: 'url'; url: string; sourceUrl?: string; title?: string }
+  | { kind: 'path'; path: string }
+  | { kind: 'bytes'; data: Uint8Array; mime: string; name?: string; sourceUrl?: string; title?: string };
+
+export interface IngestRequest {
+  boardId: string;
+  items: IngestInput[];
+}
+
+export interface IngestSummary {
+  queued: number;
+  duplicates: number;
+}
+
+/** The JSON the bookmarklet puts on the clipboard. */
+export interface ClipboardPayload {
+  stash: 1;
+  source: string;
+  title: string;
+  items: { url: string; sourceUrl?: string; title?: string }[];
+}
+
+export type MenuAction = 'new-board' | 'import' | 'search';
+
+export type LibraryEvent =
+  | { type: 'pin'; pin: Pin }
+  | { type: 'pin-removed'; id: string }
+  | { type: 'boards'; boards: Board[] }
+  | { type: 'reload' };
+
+export interface StashApi {
+  platform: string;
+  getState: () => Promise<LibraryState>;
+  onEvent: (cb: (e: LibraryEvent) => void) => () => void;
+  onMenu: (cb: (action: MenuAction) => void) => () => void;
+
+  createBoard: (name: string) => Promise<Board>;
+  renameBoard: (id: string, name: string) => Promise<Board>;
+  deleteBoard: (id: string) => Promise<void>;
+
+  ingest: (req: IngestRequest) => Promise<IngestSummary>;
+  retryPins: (ids: string[]) => Promise<void>;
+  deletePins: (ids: string[]) => Promise<void>;
+  movePins: (ids: string[], boardId: string) => Promise<void>;
+  updatePin: (id: string, patch: Partial<Pick<Pin, 'title' | 'width' | 'height'>>) => Promise<void>;
+
+  pickFolder: () => Promise<string | null>;
+  pickImages: () => Promise<string[]>;
+  revealPath: (relativePath: string) => Promise<void>;
+  revealLibrary: () => Promise<void>;
+  openExternal: (url: string) => Promise<void>;
+  readClipboardText: () => Promise<string>;
+  chooseLibrary: () => Promise<Settings | null>;
 }
