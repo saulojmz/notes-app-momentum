@@ -24,8 +24,14 @@ pnpm dev          # Vite + Electron, with reload
 
 ```bash
 pnpm build        # type-check and bundle
-pnpm dist         # package with electron-builder: an NSIS installer on Windows, dmg/zip on macOS, AppImage on Linux
+pnpm dist         # package for the OS you are on: an NSIS installer on Windows, dmg/zip on macOS, AppImage on Linux
 ```
+
+```bash
+pnpm dist:win:from-unix   # a Windows installer built from Linux or macOS, no Wine needed
+```
+
+Installers are unsigned, so Windows SmartScreen shows "Windows protected your PC" the first time: click "More info", then "Run anyway". Pushing a tag like `v0.1.0` also builds the Windows installer on GitHub Actions and attaches it to a release.
 
 The renderer also runs on its own in a browser at `http://localhost:5173` with an in-memory stand-in for the Electron bridge, which is handy for UI work.
 
