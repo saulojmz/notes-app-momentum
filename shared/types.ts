@@ -71,6 +71,17 @@ export interface ClipboardPayload {
 
 export type MenuAction = 'new-board' | 'import' | 'search';
 
+export interface UpdateStatus {
+  state: 'idle' | 'unavailable' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error';
+  /** Version running now. */
+  current: string;
+  /** Version being downloaded or ready to install. */
+  version?: string;
+  percent?: number;
+  reason?: string;
+  checkedAt?: number;
+}
+
 export type LibraryEvent =
   | { type: 'pin'; pin: Pin }
   | { type: 'pin-removed'; id: string }
@@ -82,6 +93,10 @@ export interface StashApi {
   getState: () => Promise<LibraryState>;
   onEvent: (cb: (e: LibraryEvent) => void) => () => void;
   onMenu: (cb: (action: MenuAction) => void) => () => void;
+  onUpdate: (cb: (status: UpdateStatus) => void) => () => void;
+  updateStatus: () => Promise<UpdateStatus>;
+  checkForUpdates: () => Promise<UpdateStatus>;
+  installUpdate: () => Promise<void>;
 
   createBoard: (name: string) => Promise<Board>;
   renameBoard: (id: string, name: string) => Promise<Board>;

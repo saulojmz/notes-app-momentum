@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { IngestRequest, LibraryEvent, MenuAction, Pin, StashApi } from '../shared/types';
+import type { IngestRequest, LibraryEvent, MenuAction, Pin, StashApi, UpdateStatus } from '../shared/types';
 
 const api: StashApi = {
   platform: process.platform,
@@ -14,6 +14,14 @@ const api: StashApi = {
     ipcRenderer.on('stash:menu', listener);
     return () => ipcRenderer.removeListener('stash:menu', listener);
   },
+  onUpdate: (cb: (status: UpdateStatus) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, status: UpdateStatus) => cb(status);
+    ipcRenderer.on('stash:update', listener);
+    return () => ipcRenderer.removeListener('stash:update', listener);
+  },
+  updateStatus: () => ipcRenderer.invoke('stash:updateStatus'),
+  checkForUpdates: () => ipcRenderer.invoke('stash:checkForUpdates'),
+  installUpdate: () => ipcRenderer.invoke('stash:installUpdate'),
   createBoard: (name: string) => ipcRenderer.invoke('stash:createBoard', name),
   renameBoard: (id: string, name: string) => ipcRenderer.invoke('stash:renameBoard', id, name),
   deleteBoard: (id: string) => ipcRenderer.invoke('stash:deleteBoard', id),

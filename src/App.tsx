@@ -116,6 +116,19 @@ export default function App() {
     else { searchRef.current?.focus(); searchRef.current?.select(); }
   }), []);
 
+  useEffect(() => {
+    const st = useStash.getState();
+    void api().updateStatus().then(st.setUpdate);
+    let announced: string | null = null;
+    return api().onUpdate((u) => {
+      st.setUpdate(u);
+      if (u.state === 'ready' && u.version && announced !== u.version) {
+        announced = u.version;
+        st.toast(`Stash ${u.version} is ready`, { label: 'Restart to update', run: () => void api().installUpdate() });
+      }
+    });
+  }, []);
+
   const requestDelete = (ids: string[]) => setConfirm({ kind: 'pins', ids });
 
   if (!loaded) return <div className="h-full w-full bg-page" />;

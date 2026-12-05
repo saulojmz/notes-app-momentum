@@ -1,7 +1,7 @@
 {
   "name": "stash",
   "productName": "Stash",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A local image board: drag or paste images into boards, keep them as files.",
   "main": "dist-electron/main.js",
   "private": true,
@@ -98,6 +98,7 @@
   },
   "dependencies": {
     "clsx": "^2.0.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.303.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

@@ -1,6 +1,7 @@
 import { useStash } from '@/store';
 import { api, isMac, modKey, revealLabel } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
+import { UpdatesSection } from './UpdatesSection';
 
 export function SettingsView() {
   const settings = useStash((s) => s.settings);
@@ -44,9 +45,11 @@ export function SettingsView() {
         </ul>
       </section>
 
+      <UpdatesSection />
+
       <section className="mt-12">
         <h2 className="text-[15px] font-medium text-fg">Privacy</h2>
-        <p className="mt-1 text-fg-2">Stash has no account and sends nothing anywhere. The only network use is downloading an image from a link you gave it. Deleted pins and boards go to the Trash, not straight to oblivion.</p>
+        <p className="mt-1 text-fg-2">Stash has no account and sends nothing anywhere. The only network use is downloading an image from a link you gave it, and asking GitHub whether a newer Stash exists. Deleted pins and boards go to the Trash, not straight to oblivion.</p>
       </section>
     </div>
   );

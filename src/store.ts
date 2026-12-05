@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Board, IngestInput, LibraryEvent, Pin, Settings } from '@shared/types';
+import type { Board, IngestInput, LibraryEvent, Pin, Settings, UpdateStatus } from '@shared/types';
 import { api } from '@/lib/api';
 import { parsePayload } from '@/lib/clipboard';
 
@@ -32,6 +32,7 @@ interface StashStore {
   newBoardOpen: boolean;
   pinDrag: PinDrag | null;
   trashPulse: number;
+  update: UpdateStatus | null;
 
   load: () => Promise<void>;
   apply: (e: LibraryEvent) => void;
@@ -60,6 +61,7 @@ interface StashStore {
   setNewBoardOpen: (open: boolean) => void;
   setPinDrag: (drag: PinDrag | null) => void;
   pulseTrash: () => void;
+  setUpdate: (update: UpdateStatus) => void;
   chooseLibrary: () => Promise<void>;
 }
 
@@ -85,6 +87,7 @@ export const useStash = create<StashStore>((set, get) => ({
   newBoardOpen: false,
   pinDrag: null,
   trashPulse: 0,
+  update: null,
 
   load: async () => {
     const state = await api().getState();
@@ -203,6 +206,7 @@ export const useStash = create<StashStore>((set, get) => ({
   setNewBoardOpen: (newBoardOpen) => set({ newBoardOpen }),
   setPinDrag: (pinDrag) => set({ pinDrag }),
   pulseTrash: () => set((s) => ({ trashPulse: s.trashPulse + 1 })),
+  setUpdate: (update) => set({ update }),
 
   chooseLibrary: async () => {
     const settings = await api().chooseLibrary();

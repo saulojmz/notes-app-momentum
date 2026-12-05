@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, net, protocol, shell } from 'electron';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { library, setupIPC } from './ipc';
+import { setupUpdater } from './updater';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,6 +93,7 @@ app.whenReady().then(async () => {
     return net.fetch(pathToFileURL(abs).toString());
   });
   setupIPC();
+  setupUpdater();
   buildMenu();
   createWindow();
 

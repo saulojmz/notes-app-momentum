@@ -32,7 +32,9 @@ pnpm dist         # package for the OS you are on: an NSIS installer on Windows,
 pnpm dist:win:from-unix   # a Windows installer built from Linux or macOS, no Wine needed
 ```
 
-Installers are unsigned, so Windows SmartScreen shows "Windows protected your PC" the first time: click "More info", then "Run anyway". Pushing a tag like `v0.1.0` also builds the Windows installer on GitHub Actions and attaches it to a release.
+Installers are unsigned, so Windows SmartScreen shows "Windows protected your PC" the first time: click "More info", then "Run anyway". Pushing a tag like `v0.1.1` also builds the Windows installer on GitHub Actions and attaches it, with `latest.yml`, to a release.
+
+The installed app updates itself from those releases: it checks on launch and every few hours, downloads the new installer in the background, and installs it on the next restart. Bump `version` in package.json before tagging, or the running app will not see the release as newer.
 
 The renderer also runs on its own in a browser at `http://localhost:5173` with an in-memory stand-in for the Electron bridge, which is handy for UI work.
 
