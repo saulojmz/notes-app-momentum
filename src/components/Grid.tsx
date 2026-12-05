@@ -104,6 +104,8 @@ export function Grid({ pins, padTop = 0 }: Props) {
                 pin={pin}
                 width={colWidth}
                 selected={selectedSet.has(pin.id)}
+                selecting={selectedSet.size > 0}
+                onToggle={() => select(pin.id, 'toggle', ordered)}
                 onClick={(e) => onCardClick(pin, e)}
                 onOpen={() => pin.status === 'ready' && openViewer(pin.id)}
                 onRetry={() => void retryPins([pin.id])}

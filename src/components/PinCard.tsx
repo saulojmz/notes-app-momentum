@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import clsx from 'clsx';
-import { AlertCircle, RotateCw } from 'lucide-react';
+import { AlertCircle, Check, RotateCw } from 'lucide-react';
 import type { Pin } from '@shared/types';
 import { pinSrc } from '@/store';
 
@@ -8,6 +8,9 @@ interface Props {
   pin: Pin;
   width: number;
   selected: boolean;
+  /** Another card is selected, so every card shows its circle. */
+  selecting: boolean;
+  onToggle: () => void;
   onClick: (e: React.MouseEvent) => void;
   onOpen: () => void;
   onRetry: () => void;
@@ -20,7 +23,7 @@ function ratio(pin: Pin): number {
   return pin.status === 'failed' ? 0.72 : 1;
 }
 
-export const PinCard = memo(function PinCard({ pin, width, selected, onClick, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
+export const PinCard = memo(function PinCard({ pin, width, selected, selecting, onToggle, onClick, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
   const [loaded, setLoaded] = useState(false);
   const height = Math.round(width * ratio(pin));
   const src = pinSrc(pin);
@@ -72,6 +75,29 @@ export const PinCard = memo(function PinCard({ pin, width, selected, onClick, on
             <RotateCw size={14} strokeWidth={1.5} /> Retry
           </button>
         </div>
+      )}
+      {pin.status !== 'pending' && (
+        <button
+          type="button"
+          aria-label={selected ? 'Deselect' : 'Select'}
+          aria-pressed={selected}
+          data-select="1"
+          onClick={(e) => { e.stopPropagation(); onToggle(); }}
+          onDoubleClick={(e) => e.stopPropagation()}
+          className={clsx(
+            'absolute z-[1] flex h-5 w-5 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-150',
+            // On a failed card the circle takes the alert icon's slot instead of sitting on top of it.
+            pin.status === 'failed' ? 'left-[10px] top-[10px]' : 'left-2 top-2',
+            selected
+              ? 'border-accent bg-accent text-page opacity-100'
+              : pin.status === 'failed'
+                ? 'border-fg-3 bg-card text-transparent hover:border-fg'
+                : 'border-white/80 bg-black/35 text-transparent hover:bg-black/55 hover:border-white',
+            selected || selecting ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+          )}
+        >
+          <Check size={12} strokeWidth={3} />
+        </button>
       )}
       {pin.status === 'ready' && caption && (
         <div data-caption="1" className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">

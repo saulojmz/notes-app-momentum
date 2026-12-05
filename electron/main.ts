@@ -106,7 +106,7 @@ let flushed = false;
 app.on('before-quit', (event) => {
   if (flushed) return;
   event.preventDefault();
-  library.flush().finally(() => { flushed = true; app.quit(); });
+  library.purgeHeld().catch(() => undefined).then(() => library.flush()).finally(() => { flushed = true; app.quit(); });
 });
 
 app.on('window-all-closed', () => {

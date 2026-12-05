@@ -27,6 +27,11 @@ export function setupIPC(): void {
     await library.deletePins(ids);
     for (const id of ids) broadcast({ type: 'pin-removed', id });
   });
+  ipcMain.handle('stash:restorePins', async (_e, ids: string[]) => {
+    const pins = await library.restorePins(ids);
+    for (const pin of pins) broadcast({ type: 'pin', pin: { ...pin } });
+    return pins.map((p) => ({ ...p }));
+  });
   ipcMain.handle('stash:movePins', async (_e, ids: string[], boardId: string) => {
     for (const pin of await library.movePins(ids, boardId)) broadcast({ type: 'pin', pin: { ...pin } });
   });

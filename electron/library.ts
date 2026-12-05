@@ -7,6 +7,7 @@ import type { Board, LibraryIndex, LibraryState, Pin, Settings } from '../shared
 
 const INDEX_DIR = '.stash';
 const THUMB_DIR = path.join(INDEX_DIR, 'thumbs');
+const HOLD_DIR = path.join(INDEX_DIR, 'trash');
 const THUMB_WIDTH = 640;
 
 export const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.bmp', '.svg', '.heic', '.tif', '.tiff']);
@@ -78,6 +79,8 @@ export class Library {
   private index: LibraryIndex = { version: 1, boards: [], pins: [] };
   private saveTimer: NodeJS.Timeout | null = null;
   private saving: Promise<void> = Promise.resolve();
+  /** Pins deleted this session, parked under .stash/trash so Undo can bring them back. */
+  private held = new Map<string, { pin: Pin; parked: string | null }>();
   onChange: ((e: { type: 'boards' } | { type: 'reload' }) => void) | null = null;
 
   get root(): string { return this.settings.libraryPath; }
@@ -95,6 +98,7 @@ export class Library {
 
   private async loadIndex(): Promise<void> {
     await fs.mkdir(path.join(this.root, THUMB_DIR), { recursive: true });
+    await this.purgeHeld();
     for (const name of await fs.readdir(path.join(this.root, INDEX_DIR)).catch(() => [] as string[])) {
       if (name.endsWith('.tmp')) await fs.rm(path.join(this.root, INDEX_DIR, name), { force: true }).catch(() => undefined);
     }
@@ -274,20 +278,74 @@ export class Library {
     return pin;
   }
 
+  /**
+   * Deleting parks the file under .stash/trash and remembers the pin, so Undo
+   * is a rename back. Parked files go to the system Trash when the app quits.
+   */
   async deletePins(ids: string[]): Promise<void> {
     const set = new Set(ids);
     const doomed = this.index.pins.filter((p) => set.has(p.id));
+    const hold = path.join(this.root, HOLD_DIR);
+    await fs.mkdir(hold, { recursive: true });
     for (const pin of doomed) {
+      let parked: string | null = null;
       if (pin.file) {
         const abs = path.join(this.root, pin.file);
         if (await exists(abs)) {
-          try { await shell.trashItem(abs); } catch { await fs.rm(abs, { force: true }); }
+          parked = path.posix.join(HOLD_DIR, `${pin.id}${path.extname(pin.file)}`);
+          try { await fs.rename(abs, path.join(this.root, parked)); } catch {
+            parked = null;
+            try { await shell.trashItem(abs); } catch { await fs.rm(abs, { force: true }); }
+          }
         }
       }
-      await this.removeThumb(pin);
+      this.held.set(pin.id, { pin: { ...pin }, parked });
     }
     this.index.pins = this.index.pins.filter((p) => !set.has(p.id));
     this.scheduleSave();
+  }
+
+  /** Bring deleted pins back. Pins whose board is gone, or whose file was lost, stay deleted. */
+  async restorePins(ids: string[]): Promise<Pin[]> {
+    const restored: Pin[] = [];
+    for (const id of ids) {
+      const entry = this.held.get(id);
+      if (!entry) continue;
+      const { pin, parked } = entry;
+      const board = this.index.boards.find((b) => b.id === pin.boardId);
+      if (!board) continue;
+      if (parked) {
+        const from = path.join(this.root, parked);
+        if (!(await exists(from))) continue;
+        const name = path.posix.basename(pin.file ?? parked);
+        const dir = path.join(this.root, board.folder);
+        await fs.mkdir(dir, { recursive: true });
+        let dest = name;
+        let n = 2;
+        while (await exists(path.join(dir, dest))) dest = `${stripExt(name)} ${n++}${path.extname(name)}`;
+        await fs.rename(from, path.join(dir, dest));
+        pin.file = path.posix.join(board.folder, dest);
+      } else if (pin.file) {
+        continue;
+      }
+      this.held.delete(id);
+      this.index.pins.push(pin);
+      restored.push(pin);
+    }
+    if (restored.length) this.scheduleSave();
+    return restored;
+  }
+
+  /** Send everything parked by deletePins to the system Trash. Runs at launch and quit. */
+  async purgeHeld(): Promise<void> {
+    for (const { pin } of this.held.values()) await this.removeThumb(pin);
+    this.held.clear();
+    const hold = path.join(this.root, HOLD_DIR);
+    const names = await fs.readdir(hold).catch(() => [] as string[]);
+    for (const name of names) {
+      const abs = path.join(hold, name);
+      try { await shell.trashItem(abs); } catch { await fs.rm(abs, { force: true }).catch(() => undefined); }
+    }
   }
 
   async movePins(ids: string[], boardId: string): Promise<Pin[]> {

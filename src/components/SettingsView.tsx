@@ -35,7 +35,7 @@ export function SettingsView() {
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
           {[
             ['New board', `${modKey()}N`], ['Search', `${modKey()}F`], ['Import', `${modKey()}I`], ['Paste image or links into the open board', `${modKey()}V`],
-            ['Select all', `${modKey()}A`], ['Add to selection', isMac() ? '⌘ click' : 'Ctrl click'], ['Select a range', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close or deselect', 'Esc'],
+            ['Select all', `${modKey()}A`], ['Undo a delete or move', `${modKey()}Z`], ['Add to selection', isMac() ? '⌘ click' : 'Ctrl click'], ['Select a range', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close or deselect', 'Esc'],
           ].map(([label, key]) => (
             <li key={label} className="flex h-9 items-center justify-between px-3">
               <span className="text-fg-2">{label}</span>
@@ -49,7 +49,7 @@ export function SettingsView() {
 
       <section className="mt-12">
         <h2 className="text-[15px] font-medium text-fg">Privacy</h2>
-        <p className="mt-1 text-fg-2">Stash has no account and sends nothing anywhere. The only network use is downloading an image from a link you gave it, and asking GitHub whether a newer Stash exists. Deleted pins and boards go to the Trash, not straight to oblivion.</p>
+        <p className="mt-1 text-fg-2">Stash has no account and sends nothing anywhere. The only network use is downloading an image from a link you gave it, and asking GitHub whether a newer Stash exists. Deleted pins can be undone until you quit; after that they go to the system Trash, not straight to oblivion.</p>
       </section>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { DropTarget } from '@/store';
+import { Genie } from './genie';
 
 /**
  * Pointer-driven drag for pins inside the app.
@@ -21,6 +22,11 @@ export interface PinDragOptions {
 
 const THRESHOLD = 6;
 const LIFT_W = 176;
+/** Distance from the can's centre, in px, at which the picture starts bending toward it. */
+const TRASH_REACH = 128;
+const MOUTH_W = 22;
+const easeIn = (u: number) => u * u * u;
+const easeOut = (u: number) => 1 - Math.pow(1 - u, 3);
 let lastDragEnd = 0;
 
 /** True for a short window after a drag ends, so the click that follows is swallowed. */
@@ -32,7 +38,16 @@ function reduceMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function trashCenter(): { x: number; y: number; w: number; h: number } | null {
+  const el = document.querySelector<HTMLElement>('[data-drop-trash]');
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+}
+
 function targetAt(x: number, y: number): DropTarget | null {
+  const can = trashCenter();
+  if (can && Math.hypot(x - can.x, y - can.y) <= TRASH_REACH) return { kind: 'trash' };
   const el = document.elementFromPoint(x, y) as HTMLElement | null;
   if (!el) return null;
   if (el.closest('[data-drop-trash]')) return { kind: 'trash' };
@@ -84,6 +99,33 @@ export function beginPinDrag(e: PointerEvent | React.PointerEvent, opts: PinDrag
   let inner: HTMLElement | null = null;
   let over: DropTarget | null = null;
   let lift = 1;
+  let genie: Genie | null = null;
+  let px = startX, py = startY;
+
+  /** Where the lifted card sits on screen for the current pointer position. */
+  const liftedRect = () => ({
+    x: px - grabX + grabX * (1 - lift),
+    y: py - grabY + grabY * (1 - lift),
+    w: rect.width * lift,
+    h: rect.height * lift,
+  });
+  const mouth = () => { const c = trashCenter(); return c ? { x: c.x, y: c.y - c.h * 0.15, w: MOUTH_W } : { x: px, y: py + 200, w: MOUTH_W }; };
+
+  const openGenie = () => {
+    if (genie || !inner) return;
+    const img = card.querySelector('img');
+    const corner = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 8;
+    genie = new Genie(img, getComputedStyle(card).backgroundColor || '#19191b', corner * lift);
+    genie.update(liftedRect(), mouth());
+    inner.style.visibility = 'hidden';
+    genie.animateTo(0.5, motion ? 300 : 0, easeOut);
+  };
+  const closeGenie = () => {
+    const g = genie;
+    if (!g) return;
+    genie = null;
+    g.animateTo(0, motion ? 220 : 0, easeOut, () => { g.destroy(); if (inner && !genie) inner.style.visibility = ''; });
+  };
 
   const start = () => {
     active = true;
@@ -131,10 +173,9 @@ export function beginPinDrag(e: PointerEvent | React.PointerEvent, opts: PinDrag
     over = next;
     opts.onOver(next);
     if (!inner) return;
-    if (next?.kind === 'trash') inner.style.transform = `scale(${lift * 0.45}) rotate(-8deg) skew(-6deg, 2deg)`;
-    else if (next?.kind === 'board') inner.style.transform = `scale(${lift * 0.7})`;
+    if (next?.kind === 'trash') openGenie(); else closeGenie();
+    if (next?.kind === 'board') inner.style.transform = `scale(${lift * 0.7})`;
     else inner.style.transform = `scale(${lift})`;
-    inner.style.filter = next?.kind === 'trash' ? 'saturate(0.85)' : '';
   };
 
   const cleanup = () => {
@@ -154,8 +195,19 @@ export function beginPinDrag(e: PointerEvent | React.PointerEvent, opts: PinDrag
     if (!ghost || !inner) { removeGhost(); opts.onDrop(target); return; }
     const g = ghost, inr = inner;
     const dest = target ? targetEl(target) : null;
-    const dur = motion ? (target ? 380 : 320) : 0;
+    const dur = motion ? (target?.kind === 'trash' ? 460 : target ? 380 : 320) : 0;
 
+    if (target?.kind === 'trash' && genie) {
+      const g = genie;
+      genie = null;
+      let dropped = false;
+      const drop = () => { if (!dropped) { dropped = true; opts.onDrop(target); } };
+      g.onAlmostIn = drop;
+      g.update(liftedRect(), mouth());
+      g.animateTo(1, dur, easeIn, () => { drop(); g.destroy(); removeGhost(); });
+      return;
+    }
+    if (genie) { const g = genie; genie = null; g.destroy(); if (inr) inr.style.visibility = ''; }
     if (target && dest) {
       const r = dest.getBoundingClientRect();
       const cx = r.left + r.width / 2;
@@ -190,8 +242,10 @@ export function beginPinDrag(e: PointerEvent | React.PointerEvent, opts: PinDrag
       if (Math.hypot(dx, dy) < THRESHOLD) return;
       start();
     }
-    if (ghost) ghost.style.transform = `translate(${ev.clientX - grabX}px, ${ev.clientY - grabY}px)`;
-    setOver(targetAt(ev.clientX, ev.clientY));
+    px = ev.clientX; py = ev.clientY;
+    if (ghost) ghost.style.transform = `translate(${px - grabX}px, ${py - grabY}px)`;
+    setOver(targetAt(px, py));
+    genie?.update(liftedRect(), mouth());
   };
 
   const onUp = () => {

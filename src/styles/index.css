@@ -131,6 +131,13 @@ body.pin-dragging, body.pin-dragging * { cursor: grabbing !important; }
   pointer-events: none;
   will-change: transform;
 }
+.pin-genie {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+}
 .pin-ghost-inner {
   position: relative;
   width: 100%;
@@ -147,7 +154,7 @@ body.pin-dragging, body.pin-dragging * { cursor: grabbing !important; }
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(237, 237, 237, 0.1);
 }
 .pin-ghost-card img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 1 !important; }
-.pin-ghost-card [data-caption] { display: none; }
+.pin-ghost-card [data-caption], .pin-ghost-card [data-select] { display: none; }
 .pin-ghost-extra { opacity: 0.85; }
 .pin-ghost-badge {
   position: absolute;
@@ -175,5 +182,12 @@ body.pin-dragging, body.pin-dragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; background: var(--raised); }
   .rise, .fade, .gulp { animation: none; }
-  .pin-ghost-inner { transition: none; }
+  .pin-genie {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.pin-ghost-inner { transition: none; }
 }

@@ -105,6 +105,7 @@ export interface StashApi {
   ingest: (req: IngestRequest) => Promise<IngestSummary>;
   retryPins: (ids: string[]) => Promise<void>;
   deletePins: (ids: string[]) => Promise<void>;
+  restorePins: (ids: string[]) => Promise<Pin[]>;
   movePins: (ids: string[], boardId: string) => Promise<void>;
   updatePin: (id: string, patch: Partial<Pick<Pin, 'title' | 'width' | 'height'>>) => Promise<void>;
 

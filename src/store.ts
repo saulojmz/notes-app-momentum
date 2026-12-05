@@ -15,6 +15,10 @@ export type DropTarget = { kind: 'trash' } | { kind: 'board'; id: string };
 
 export interface PinDrag { ids: string[]; over: DropTarget | null }
 
+export type HistoryEntry =
+  | { kind: 'delete'; ids: string[] }
+  | { kind: 'move'; from: Record<string, string> };
+
 interface StashStore {
   loaded: boolean;
   settings: Settings;
@@ -33,6 +37,7 @@ interface StashStore {
   pinDrag: PinDrag | null;
   trashPulse: number;
   update: UpdateStatus | null;
+  history: HistoryEntry[];
 
   load: () => Promise<void>;
   apply: (e: LibraryEvent) => void;
@@ -62,6 +67,7 @@ interface StashStore {
   setPinDrag: (drag: PinDrag | null) => void;
   pulseTrash: () => void;
   setUpdate: (update: UpdateStatus) => void;
+  undo: () => Promise<void>;
   chooseLibrary: () => Promise<void>;
 }
 
@@ -88,6 +94,7 @@ export const useStash = create<StashStore>((set, get) => ({
   pinDrag: null,
   trashPulse: 0,
   update: null,
+  history: [],
 
   load: async () => {
     const state = await api().getState();
@@ -174,16 +181,18 @@ export const useStash = create<StashStore>((set, get) => ({
     set((s) => {
       const pins = { ...s.pins };
       for (const id of ids) delete pins[id];
-      return { pins, selection: [], viewerId: ids.includes(s.viewerId ?? '') ? null : s.viewerId };
+      return { pins, selection: [], viewerId: ids.includes(s.viewerId ?? '') ? null : s.viewerId, history: [...s.history.slice(-49), { kind: 'delete', ids }] };
     });
-    get().toast(ids.length === 1 ? 'Moved 1 pin to the Trash' : `Moved ${ids.length} pins to the Trash`);
+    get().toast(ids.length === 1 ? 'Moved 1 pin to the Trash' : `Moved ${ids.length} pins to the Trash`, { label: 'Undo', run: () => void get().undo() });
   },
   askMove: (ids) => set({ movePending: ids }),
   movePins: async (ids, boardId) => {
     set({ movePending: null });
+    const from: Record<string, string> = {};
+    for (const id of ids) { const prev = get().pins[id]; if (prev && prev.boardId !== boardId) from[id] = prev.boardId; }
     await api().movePins(ids, boardId);
     const board = get().boards.find((b) => b.id === boardId);
-    set({ selection: [] });
+    set((s) => ({ selection: [], history: Object.keys(from).length ? [...s.history.slice(-49), { kind: 'move', from }] : s.history }));
     if (board) get().toast(`Moved ${ids.length === 1 ? '1 pin' : `${ids.length} pins`} to ${board.name}`, { label: 'Open', run: () => get().setView({ kind: 'board', id: boardId }) });
   },
   retryPins: async (ids) => { await api().retryPins(ids); },
@@ -207,6 +216,26 @@ export const useStash = create<StashStore>((set, get) => ({
   setPinDrag: (pinDrag) => set({ pinDrag }),
   pulseTrash: () => set((s) => ({ trashPulse: s.trashPulse + 1 })),
   setUpdate: (update) => set({ update }),
+  undo: async () => {
+    const entry = get().history[get().history.length - 1];
+    if (!entry) return;
+    set((s) => ({ history: s.history.slice(0, -1) }));
+    if (entry.kind === 'delete') {
+      const pins = await api().restorePins(entry.ids);
+      if (!pins.length) { get().toast('Nothing to restore'); return; }
+      set((s) => { const next = { ...s.pins }; for (const p of pins) next[p.id] = p; return { pins: next, selection: pins.map((p) => p.id) }; });
+      get().toast(pins.length === 1 ? 'Restored 1 pin' : `Restored ${pins.length} pins`);
+      return;
+    }
+    const groups = new Map<string, string[]>();
+    for (const [id, boardId] of Object.entries(entry.from)) {
+      if (!get().pins[id] || !get().boards.some((b) => b.id === boardId)) continue;
+      groups.set(boardId, [...(groups.get(boardId) ?? []), id]);
+    }
+    let n = 0;
+    for (const [boardId, ids] of groups) { await api().movePins(ids, boardId); n += ids.length; }
+    get().toast(n === 0 ? 'Nothing to move back' : n === 1 ? 'Moved 1 pin back' : `Moved ${n} pins back`);
+  },
 
   chooseLibrary: async () => {
     const settings = await api().chooseLibrary();

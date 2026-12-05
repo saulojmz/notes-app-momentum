@@ -28,6 +28,7 @@ const api: StashApi = {
   ingest: (req: IngestRequest) => ipcRenderer.invoke('stash:ingest', req),
   retryPins: (ids: string[]) => ipcRenderer.invoke('stash:retryPins', ids),
   deletePins: (ids: string[]) => ipcRenderer.invoke('stash:deletePins', ids),
+  restorePins: (ids: string[]) => ipcRenderer.invoke('stash:restorePins', ids),
   movePins: (ids: string[], boardId: string) => ipcRenderer.invoke('stash:movePins', ids, boardId),
   updatePin: (id: string, patch: Partial<Pick<Pin, 'title' | 'width' | 'height'>>) => ipcRenderer.invoke('stash:updatePin', id, patch),
   pickFolder: () => ipcRenderer.invoke('stash:pickFolder'),

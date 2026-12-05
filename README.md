@@ -8,7 +8,8 @@ Built with Electron, React, TypeScript, Vite and Tailwind.
 
 - **Boards** are folders inside one library directory (default: your Pictures folder, `Stash` inside it). Open it in Explorer or Finder, back it up, sync it.
 - **Save with one gesture**: drag an image from a browser or from a file window onto the window or onto a board name, or press ⌘V with an image or links on the clipboard.
-- **Tidy by dragging**: drag pins onto a board name to move them, or onto the trash can in the corner to delete them. The picture shrinks and folds into the can on the way in.
+- **Tidy by dragging**: drag pins onto a board name to move them, or toward the trash can in the corner to delete them. Near the can the picture bends into a funnel and slides in, the way windows minimise on a Mac.
+- **Select without thinking**: hover a pin for its circle, click to select, and the circles stay up while anything is selected. Ctrl+Z (⌘Z) undoes a delete or a move.
 - **Links become images**: paste a pin, post, Are.na block or page URL and Stash fetches its main image (Open Graph image or a direct image link), keeping the source URL.
 - **Bring in existing boards** from Pinterest, X bookmarks, Are.na or any page with the bookmarklet: it copies every large image on the page you are looking at, with its link, to your clipboard. Switch to Stash and paste.
 - **A folder of images** becomes a board with the same name.
@@ -75,4 +76,4 @@ Import was pressure-tested by a five-advisor council (contrarian, first principl
 
 ## Privacy
 
-No account, no telemetry. The only network use is downloading an image from a link you gave Stash. Deleted pins and boards go to the system Trash.
+No account, no telemetry. The only network use is downloading an image from a link you gave Stash. Deleted pins can be undone until you quit; after that they go to the system Trash, as do deleted boards.

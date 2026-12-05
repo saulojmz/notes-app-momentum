@@ -37,6 +37,7 @@ export function createMockApi(): StashApi {
   pins[1] = { ...pins[1], status: 'pending', file: null, width: 0, height: 0 };
   pins[4] = { ...pins[4], status: 'failed', file: null, error: 'Link is dead (404)', sourceUrl: 'https://pinterest.com/pin/4', sourceDomain: 'pinterest.com' };
   const settings = { libraryPath: '/Users/you/Pictures/Stash' };
+  const held = new Map<string, Pin>();
 
   return {
     platform: 'darwin',
@@ -65,7 +66,8 @@ export function createMockApi(): StashApi {
       return { queued: req.items.length, duplicates: 0 };
     },
     retryPins: async (ids) => { for (const id of ids) { const pin = pins.find((x) => x.id === id); if (pin) { pin.status = 'pending'; emit({ type: 'pin', pin: { ...pin } }); } } },
-    deletePins: async (ids) => { for (const id of ids) { const i = pins.findIndex((x) => x.id === id); if (i >= 0) pins.splice(i, 1); emit({ type: 'pin-removed', id }); } },
+    deletePins: async (ids) => { for (const id of ids) { const i = pins.findIndex((x) => x.id === id); if (i >= 0) { held.set(id, pins[i]); pins.splice(i, 1); } emit({ type: 'pin-removed', id }); } },
+    restorePins: async (ids) => { const out: Pin[] = []; for (const id of ids) { const pin = held.get(id); if (pin) { held.delete(id); pins.unshift(pin); emit({ type: 'pin', pin: { ...pin } }); out.push({ ...pin }); } } return out; },
     movePins: async (ids, boardId) => { for (const id of ids) { const pin = pins.find((x) => x.id === id); if (pin) { pin.boardId = boardId; emit({ type: 'pin', pin: { ...pin } }); } } },
     updatePin: async (id, patch) => { const pin = pins.find((x) => x.id === id); if (pin) { Object.assign(pin, patch); emit({ type: 'pin', pin: { ...pin } }); } },
     pickFolder: async () => null,

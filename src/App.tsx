@@ -94,6 +94,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
       if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); st.setView({ kind: 'import' }); return; }
       if (isEditable(e.target)) return;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); void st.undo(); return; }
       if (mod && e.key.toLowerCase() === 'a' && (st.view.kind === 'all' || st.view.kind === 'board')) {
         e.preventDefault();
         st.selectAll(visiblePins(st).map((p) => p.id));
