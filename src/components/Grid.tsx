@@ -56,20 +56,19 @@ export function Grid({ pins, padTop = 0 }: Props) {
   const onCardClick = useCallback((pin: Pin, e: React.MouseEvent) => {
     e.stopPropagation();
     if (justDragged()) return;
+    // A plain click only looks. Selecting is the circle, Shift or Ctrl click, or Ctrl+A.
     if (e.shiftKey) select(pin.id, 'range', ordered);
     else if (e.metaKey || e.ctrlKey) select(pin.id, 'toggle', ordered);
-    else if (pin.status === 'ready' && selectedSet.size <= 1) { select(pin.id, 'replace', ordered); openViewer(pin.id); }
-    else select(pin.id, 'replace', ordered);
-  }, [select, ordered, selectedSet, openViewer]);
+    else if (pin.status === 'ready') openViewer(pin.id);
+  }, [select, ordered, openViewer]);
 
   const onContextMenu = useCallback((pin: Pin, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (pin.status === 'pending') return;
     const ids = selectedSet.has(pin.id) ? [...selectedSet] : [pin.id];
-    if (!selectedSet.has(pin.id)) select(pin.id, 'replace', ordered);
     setContextMenu({ x: e.clientX, y: e.clientY, ids });
-  }, [selectedSet, select, ordered, setContextMenu]);
+  }, [selectedSet, setContextMenu]);
 
   const onPointerDown = useCallback((pin: Pin, e: React.PointerEvent) => {
     if (pin.status === 'pending') return;

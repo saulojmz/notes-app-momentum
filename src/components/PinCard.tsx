@@ -69,7 +69,7 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
           <div className="flex items-start gap-2">
             <AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 text-fg-3" />
             <div className="min-w-0">
-              <p className="line-clamp-2 text-[12px] leading-4 text-fg-2">{pin.error ?? 'Could not save'}</p>
+              <p className="line-clamp-2 pr-5 text-[12px] leading-4 text-fg-2">{pin.error ?? 'Could not save'}</p>
               <p className="truncate font-mono text-[11px] text-fg-3">{pin.sourceDomain ?? ''}</p>
             </div>
           </div>
@@ -87,9 +87,7 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
           onClick={(e) => { e.stopPropagation(); onToggle(); }}
           onDoubleClick={(e) => e.stopPropagation()}
           className={clsx(
-            'absolute z-[1] flex h-5 w-5 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-150',
-            // On a failed card the circle takes the alert icon's slot instead of sitting on top of it.
-            pin.status === 'failed' ? 'left-[10px] top-[10px]' : 'left-2 top-2',
+            'absolute right-2 top-2 z-[1] flex h-5 w-5 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-150',
             selected
               ? 'border-accent bg-accent text-page opacity-100'
               : pin.status === 'failed'
