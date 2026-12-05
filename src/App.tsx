@@ -97,14 +97,14 @@ export default function App() {
       if (isEditable(e.target)) return;
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); void st.undo(); return; }
       if (e.key === ' ' && !mod && !e.altKey && (st.viewerId || st.selection.length)) { e.preventDefault(); st.quickLook(); return; }
-      if (mod && e.key.toLowerCase() === 'a' && (st.view.kind === 'all' || st.view.kind === 'board')) {
+      if (mod && e.key.toLowerCase() === 'a' && st.selectMode) {
         e.preventDefault();
-        st.selectAll(visiblePins(st).map((p) => p.id));
+        st.selectAll(visiblePins(st).filter((p) => p.status !== 'pending').map((p) => p.id));
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && st.selection.length && !st.viewerId) {
         e.preventDefault();
         setConfirm({ kind: 'pins', ids: st.selection });
-      } else if (e.key === 'Escape' && !st.viewerId) {
-        st.clearSelection();
+      } else if (e.key === 'Escape' && !st.viewerId && st.selectMode) {
+        st.setSelectMode(false);
       }
     };
     document.addEventListener('paste', onPaste);

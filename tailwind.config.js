@@ -16,6 +16,7 @@ export default {
         line: 'var(--line)',
         fg: { DEFAULT: 'var(--fg)', 2: 'var(--fg-2)', 3: 'var(--fg-3)' },
         accent: 'var(--accent)',
+        select: 'var(--select)',
         danger: 'var(--danger)',
         ok: 'var(--ok)',
       },

@@ -36,7 +36,7 @@ export function SettingsView() {
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
           {[
             ['New board', `${modKey()}N`], ['Search', `${modKey()}F`], ['Import', `${modKey()}I`], ['Paste image or links into the open board', `${modKey()}V`],
-            ['Select all', `${modKey()}A`], ['Undo a delete or move', `${modKey()}Z`], ['Quick look at the selected pin', 'Space'], ['Clip a screenshot, from any app', isMac() ? '⌘⌥S' : 'Ctrl+Alt+S'], ['Add to selection', isMac() ? '⌘ click' : 'Ctrl click'], ['Select a range', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close or deselect', 'Esc'],
+            ['Select all, in Select mode', `${modKey()}A`], ['Undo a delete or move', `${modKey()}Z`], ['Quick look at the selected pin', 'Space'], ['Clip a screenshot, from any app', isMac() ? '⌘⌥S' : 'Ctrl+Alt+S'], ['Select a range, in Select mode', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close, or leave Select mode', 'Esc'],
           ].map(([label, key]) => (
             <li key={label} className="flex h-9 items-center justify-between px-3">
               <span className="text-fg-2">{label}</span>

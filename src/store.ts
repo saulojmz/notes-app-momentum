@@ -29,6 +29,8 @@ interface StashStore {
   view: View;
   search: string;
   selection: string[];
+  /** Select mode: the only way pins get selected. Entered from the Select button. */
+  selectMode: boolean;
   viewerId: string | null;
   pendingAdd: PendingAdd | null;
   movePending: string[] | null;
@@ -48,6 +50,7 @@ interface StashStore {
   setSearch: (s: string) => void;
   select: (id: string, mode: 'replace' | 'toggle' | 'range', ordered: string[]) => void;
   selectAll: (ids: string[]) => void;
+  setSelectMode: (on: boolean) => void;
   clearSelection: () => void;
   openViewer: (id: string | null) => void;
   toast: (text: string, action?: Toast['action']) => void;
@@ -89,6 +92,7 @@ export const useStash = create<StashStore>((set, get) => ({
   view: { kind: 'all' },
   search: '',
   selection: [],
+  selectMode: false,
   viewerId: null,
   pendingAdd: null,
   movePending: null,
@@ -113,13 +117,13 @@ export const useStash = create<StashStore>((set, get) => ({
     if (e.type === 'pin') set((s) => ({ pins: { ...s.pins, [e.pin.id]: e.pin } }));
     else if (e.type === 'pin-removed') set((s) => { const pins = { ...s.pins }; delete pins[e.id]; return { pins, selection: s.selection.filter((id) => id !== e.id), viewerId: s.viewerId === e.id ? null : s.viewerId }; });
     else if (e.type === 'boards') set({ boards: e.boards });
-    else if (e.type === 'reload') { set({ view: { kind: 'all' }, selection: [], viewerId: null }); void get().load(); }
+    else if (e.type === 'reload') { set({ view: { kind: 'all' }, selection: [], selectMode: false, viewerId: null }); void get().load(); }
     else if (e.type === 'notice') get().toast(e.text);
     else if (e.type === 'open-board') get().setView({ kind: 'board', id: e.id });
   },
 
   setView: (view) => {
-    set({ view, selection: [], contextMenu: null, search: view.kind === 'all' || view.kind === 'board' ? get().search : '' });
+    set({ view, selection: [], selectMode: false, contextMenu: null, search: view.kind === 'all' || view.kind === 'board' ? get().search : '' });
     api().setActiveBoard(view.kind === 'board' ? view.id : null);
   },
   setSearch: (search) => set({ search }),
@@ -137,6 +141,7 @@ export const useStash = create<StashStore>((set, get) => ({
     set({ selection: [...new Set([...selection, ...range])] });
   },
   selectAll: (ids) => set({ selection: ids }),
+  setSelectMode: (selectMode) => set(selectMode ? { selectMode } : { selectMode, selection: [] }),
   clearSelection: () => set({ selection: [] }),
   openViewer: (viewerId) => set({ viewerId }),
 

@@ -8,9 +8,8 @@ interface Props {
   pin: Pin;
   width: number;
   selected: boolean;
-  /** Another card is selected, so every card shows its circle. */
-  selecting: boolean;
-  onToggle: () => void;
+  /** In Select mode every card shows its check; clicking anywhere on the card toggles it. */
+  selectMode: boolean;
   onClick: (e: React.MouseEvent) => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onOpen: () => void;
@@ -24,7 +23,7 @@ function ratio(pin: Pin): number {
   return pin.status === 'failed' ? 0.72 : 1;
 }
 
-export const PinCard = memo(function PinCard({ pin, width, selected, selecting, onToggle, onClick, onContextMenu, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
+export const PinCard = memo(function PinCard({ pin, width, selected, selectMode, onClick, onContextMenu, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
   const [loaded, setLoaded] = useState(false);
   const height = Math.round(width * ratio(pin));
   const src = pinSrc(pin);
@@ -44,7 +43,8 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className={clsx(
         'group relative overflow-hidden rounded-lg bg-card transition-[box-shadow] duration-150',
-        selected ? 'shadow-[0_0_0_2px_var(--accent)]' : 'hover:shadow-[0_0_0_1px_var(--line-strong)]',
+        selected ? 'shadow-[0_0_0_2px_var(--select)]' : 'hover:shadow-[0_0_0_1px_var(--line-strong)]',
+        selectMode && 'cursor-default',
       )}
       style={{ width, height }}
     >
@@ -69,7 +69,7 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
           <div className="flex items-start gap-2">
             <AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 text-fg-3" />
             <div className="min-w-0">
-              <p className="line-clamp-2 pr-5 text-[12px] leading-4 text-fg-2">{pin.error ?? 'Could not save'}</p>
+              <p className="line-clamp-2 text-[12px] leading-4 text-fg-2">{pin.error ?? 'Could not save'}</p>
               <p className="truncate font-mono text-[11px] text-fg-3">{pin.sourceDomain ?? ''}</p>
             </div>
           </div>
@@ -78,26 +78,17 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
           </button>
         </div>
       )}
-      {pin.status !== 'pending' && (
-        <button
-          type="button"
-          aria-label={selected ? 'Deselect' : 'Select'}
-          aria-pressed={selected}
+      {selectMode && pin.status !== 'pending' && (
+        <span
+          aria-hidden
           data-select="1"
-          onClick={(e) => { e.stopPropagation(); onToggle(); }}
-          onDoubleClick={(e) => e.stopPropagation()}
           className={clsx(
-            'absolute right-2 top-2 z-[1] flex h-5 w-5 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-150',
-            selected
-              ? 'border-accent bg-accent text-page opacity-100'
-              : pin.status === 'failed'
-                ? 'border-fg-3 bg-card text-transparent hover:border-fg'
-                : 'border-white/80 bg-black/35 text-transparent hover:bg-black/55 hover:border-white',
-            selected || selecting ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+            'pointer-events-none absolute bottom-2 right-2 z-[1] flex h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] shadow-[0_1px_4px_rgba(0,0,0,0.4)] transition-[background-color,border-color,transform] duration-150',
+            selected ? 'scale-100 border-select bg-select text-white' : 'border-white/90 bg-black/30 text-transparent',
           )}
         >
-          <Check size={12} strokeWidth={3} />
-        </button>
+          <Check size={13} strokeWidth={3} />
+        </span>
       )}
       {pin.status === 'ready' && caption && (
         <div data-caption="1" className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">

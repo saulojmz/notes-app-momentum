@@ -11,7 +11,7 @@ Built with Electron, React, TypeScript, Vite and Tailwind.
 - **Tidy by dragging**: drag pins onto a board name to move them, or toward the trash can in the corner to delete them. Near the can the picture bends into a funnel and slides in, the way windows minimise on a Mac.
 - **Clip from anywhere**: press Ctrl+Alt+S (⌘⌥S) in any app, drag a rectangle, and the screenshot lands in the board you have open. Turn it off in Settings if another app wants that key.
 - **Right-click a pin** for Open source page, Copy image, Copy link, Show in Explorer, Move to and Delete. Press Space for a quick look at the selected pin, Space again to close.
-- **Looking is not selecting**: a click opens the picture, nothing more. To select, click the circle in a pin's top-right corner, or Shift or Ctrl click; the circles stay up while anything is selected. Ctrl+Z (⌘Z) undoes a delete or a move.
+- **Looking is not selecting**: a click opens the picture, nothing more. Press Select in the top-right of a board and every pin gets a check in its corner; tap pins to pick them, then Move or Trash them, and press Done. Ctrl+Z (⌘Z) undoes a delete or a move.
 - **Links become images**: paste a pin, post, Are.na block or page URL and Stash fetches its main image (Open Graph image or a direct image link), keeping the source URL.
 - **Bring in existing boards** from Pinterest, X bookmarks, Are.na or any page with the bookmarklet: it copies every large image on the page you are looking at, with its link, to your clipboard. Switch to Stash and paste.
 - **A folder of images** becomes a board with the same name.

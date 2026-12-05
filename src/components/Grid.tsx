@@ -14,6 +14,7 @@ export function Grid({ pins, padTop = 0 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const selection = useStash((s) => s.selection);
+  const selectMode = useStash((s) => s.selectMode);
   const select = useStash((s) => s.select);
   const clearSelection = useStash((s) => s.clearSelection);
   const openViewer = useStash((s) => s.openViewer);
@@ -56,11 +57,14 @@ export function Grid({ pins, padTop = 0 }: Props) {
   const onCardClick = useCallback((pin: Pin, e: React.MouseEvent) => {
     e.stopPropagation();
     if (justDragged()) return;
-    // A plain click only looks. Selecting is the circle, Shift or Ctrl click, or Ctrl+A.
-    if (e.shiftKey) select(pin.id, 'range', ordered);
-    else if (e.metaKey || e.ctrlKey) select(pin.id, 'toggle', ordered);
-    else if (pin.status === 'ready') openViewer(pin.id);
-  }, [select, ordered, openViewer]);
+    if (selectMode) {
+      if (pin.status === 'pending') return;
+      select(pin.id, e.shiftKey ? 'range' : 'toggle', ordered);
+      return;
+    }
+    // Outside Select mode a click only looks.
+    if (pin.status === 'ready') openViewer(pin.id);
+  }, [selectMode, select, ordered, openViewer]);
 
   const onContextMenu = useCallback((pin: Pin, e: React.MouseEvent) => {
     e.preventDefault();
@@ -113,11 +117,10 @@ export function Grid({ pins, padTop = 0 }: Props) {
                 pin={pin}
                 width={colWidth}
                 selected={selectedSet.has(pin.id)}
-                selecting={selectedSet.size > 0}
-                onToggle={() => select(pin.id, 'toggle', ordered)}
+                selectMode={selectMode}
                 onClick={(e) => onCardClick(pin, e)}
                 onContextMenu={(e) => onContextMenu(pin, e)}
-                onOpen={() => pin.status === 'ready' && openViewer(pin.id)}
+                onOpen={() => !selectMode && pin.status === 'ready' && openViewer(pin.id)}
                 onRetry={() => void retryPins([pin.id])}
                 onPointerDown={(e) => onPointerDown(pin, e)}
                 onMeasured={(w, h) => void updatePin(pin.id, { width: w, height: h })}
