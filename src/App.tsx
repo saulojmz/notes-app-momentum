@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { PICK_A_BOARD, useStash, visiblePins } from '@/store';
-import { api } from '@/lib/api';
+import { api, revealLabel } from '@/lib/api';
 import { inputsFromDataTransfer, inputsFromText, isExternalDrag } from '@/lib/clipboard';
 import { Sidebar } from '@/components/Sidebar';
 import { TopBar } from '@/components/TopBar';
@@ -14,6 +14,7 @@ import { BoardPicker } from '@/components/BoardPicker';
 import { ConfirmDialog, PromptDialog } from '@/components/Dialog';
 import { Toasts } from '@/components/Toasts';
 import { TrashCan } from '@/components/TrashCan';
+import { ContextMenu } from '@/components/ContextMenu';
 
 export default function App() {
   const s = useStash();
@@ -95,6 +96,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); st.setView({ kind: 'import' }); return; }
       if (isEditable(e.target)) return;
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); void st.undo(); return; }
+      if (e.key === ' ' && !mod && !e.altKey && (st.viewerId || st.selection.length)) { e.preventDefault(); st.quickLook(); return; }
       if (mod && e.key.toLowerCase() === 'a' && (st.view.kind === 'all' || st.view.kind === 'board')) {
         e.preventDefault();
         st.selectAll(visiblePins(st).map((p) => p.id));
@@ -213,6 +215,22 @@ export default function App() {
         confirm="Move to Trash" danger onClose={() => setConfirm(null)}
         onConfirm={() => { if (confirm?.kind === 'board') void s.deleteBoard(confirm.id); setConfirm(null); }} />
 
+      {s.contextMenu && (() => {
+        const menu = s.contextMenu;
+        const items = menu.ids.map((id) => s.pins[id]).filter(Boolean);
+        const one = items.length === 1 ? items[0] : null;
+        const n = items.length;
+        const links = items.map((p) => p.sourceUrl).filter((u): u is string => !!u);
+        const entries: (import('@/components/Menu').MenuItem | 'separator')[] = [];
+        if (one?.sourceUrl) entries.push({ label: 'Open source page', onSelect: () => void api().openExternal(one.sourceUrl!) });
+        if (one?.status === 'ready' && one.file) entries.push({ label: 'Copy image', onSelect: () => void api().copyImage(one.id).then((ok) => s.toast(ok ? 'Image copied' : 'Could not copy that image')) });
+        if (links.length) entries.push({ label: links.length === 1 ? 'Copy link' : `Copy ${links.length} links`, onSelect: () => void api().copyText(links.join('\n')).then(() => s.toast(links.length === 1 ? 'Link copied' : `${links.length} links copied`)) });
+        if (one?.file) entries.push({ label: revealLabel(), onSelect: () => void api().revealPath(one.file!) });
+        if (entries.length) entries.push('separator');
+        entries.push({ label: n === 1 ? 'Move to board…' : `Move ${n} pins to…`, onSelect: () => s.askMove(menu.ids) });
+        entries.push({ label: n === 1 ? 'Delete' : `Delete ${n} pins`, danger: true, onSelect: () => void s.deletePins(menu.ids) });
+        return <ContextMenu x={menu.x} y={menu.y} items={entries} onClose={() => s.setContextMenu(null)} />;
+      })()}
       <Toasts />
     </div>
   );

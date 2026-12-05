@@ -37,6 +37,17 @@ export interface LibraryIndex {
 
 export interface Settings {
   libraryPath: string;
+  /** Whether the global screenshot shortcut is registered. Default on. */
+  captureHotkey?: boolean;
+  /** Board the last screenshot went to, used when no board is open. */
+  captureBoardId?: string;
+}
+
+export interface CaptureSettings {
+  enabled: boolean;
+  accelerator: string;
+  /** False when another app holds the shortcut. */
+  registered: boolean;
 }
 
 export interface LibraryState {
@@ -86,7 +97,9 @@ export type LibraryEvent =
   | { type: 'pin'; pin: Pin }
   | { type: 'pin-removed'; id: string }
   | { type: 'boards'; boards: Board[] }
-  | { type: 'reload' };
+  | { type: 'reload' }
+  | { type: 'notice'; text: string }
+  | { type: 'open-board'; id: string };
 
 export interface StashApi {
   platform: string;
@@ -115,5 +128,11 @@ export interface StashApi {
   revealLibrary: () => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   readClipboardText: () => Promise<string>;
+  copyImage: (id: string) => Promise<boolean>;
+  copyText: (text: string) => Promise<void>;
   chooseLibrary: () => Promise<Settings | null>;
+  setActiveBoard: (id: string | null) => void;
+  captureSettings: () => Promise<CaptureSettings>;
+  setCaptureEnabled: (enabled: boolean) => Promise<CaptureSettings>;
+  captureNow: () => Promise<void>;
 }

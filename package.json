@@ -1,7 +1,7 @@
 {
   "name": "stash",
   "productName": "Stash",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A local image board: drag or paste images into boards, keep them as files.",
   "main": "dist-electron/main.js",
   "private": true,

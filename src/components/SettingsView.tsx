@@ -2,6 +2,7 @@ import { useStash } from '@/store';
 import { api, isMac, modKey, revealLabel } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 import { UpdatesSection } from './UpdatesSection';
+import { CaptureSection } from './CaptureSection';
 
 export function SettingsView() {
   const settings = useStash((s) => s.settings);
@@ -35,7 +36,7 @@ export function SettingsView() {
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
           {[
             ['New board', `${modKey()}N`], ['Search', `${modKey()}F`], ['Import', `${modKey()}I`], ['Paste image or links into the open board', `${modKey()}V`],
-            ['Select all', `${modKey()}A`], ['Undo a delete or move', `${modKey()}Z`], ['Add to selection', isMac() ? '⌘ click' : 'Ctrl click'], ['Select a range', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close or deselect', 'Esc'],
+            ['Select all', `${modKey()}A`], ['Undo a delete or move', `${modKey()}Z`], ['Quick look at the selected pin', 'Space'], ['Clip a screenshot, from any app', isMac() ? '⌘⌥S' : 'Ctrl+Alt+S'], ['Add to selection', isMac() ? '⌘ click' : 'Ctrl click'], ['Select a range', '⇧ click'], ['Move selected to the Trash', isMac() ? '⌫' : 'Del'], ['Close or deselect', 'Esc'],
           ].map(([label, key]) => (
             <li key={label} className="flex h-9 items-center justify-between px-3">
               <span className="text-fg-2">{label}</span>
@@ -44,6 +45,8 @@ export function SettingsView() {
           ))}
         </ul>
       </section>
+
+      <CaptureSection />
 
       <UpdatesSection />
 

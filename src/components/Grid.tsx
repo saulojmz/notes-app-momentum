@@ -23,6 +23,7 @@ export function Grid({ pins, padTop = 0 }: Props) {
   const deletePins = useStash((s) => s.deletePins);
   const movePins = useStash((s) => s.movePins);
   const pulseTrash = useStash((s) => s.pulseTrash);
+  const setContextMenu = useStash((s) => s.setContextMenu);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -60,6 +61,15 @@ export function Grid({ pins, padTop = 0 }: Props) {
     else if (pin.status === 'ready' && selectedSet.size <= 1) { select(pin.id, 'replace', ordered); openViewer(pin.id); }
     else select(pin.id, 'replace', ordered);
   }, [select, ordered, selectedSet, openViewer]);
+
+  const onContextMenu = useCallback((pin: Pin, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (pin.status === 'pending') return;
+    const ids = selectedSet.has(pin.id) ? [...selectedSet] : [pin.id];
+    if (!selectedSet.has(pin.id)) select(pin.id, 'replace', ordered);
+    setContextMenu({ x: e.clientX, y: e.clientY, ids });
+  }, [selectedSet, select, ordered, setContextMenu]);
 
   const onPointerDown = useCallback((pin: Pin, e: React.PointerEvent) => {
     if (pin.status === 'pending') return;
@@ -107,6 +117,7 @@ export function Grid({ pins, padTop = 0 }: Props) {
                 selecting={selectedSet.size > 0}
                 onToggle={() => select(pin.id, 'toggle', ordered)}
                 onClick={(e) => onCardClick(pin, e)}
+                onContextMenu={(e) => onContextMenu(pin, e)}
                 onOpen={() => pin.status === 'ready' && openViewer(pin.id)}
                 onRetry={() => void retryPins([pin.id])}
                 onPointerDown={(e) => onPointerDown(pin, e)}

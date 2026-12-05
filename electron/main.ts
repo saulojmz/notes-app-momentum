@@ -1,7 +1,8 @@
 import { app, BrowserWindow, Menu, net, protocol, shell } from 'electron';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { library, setupIPC } from './ipc';
+import { broadcast, ingest, library, setupIPC } from './ipc';
+import { setupCapture } from './capture';
 import { setupUpdater } from './updater';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -94,6 +95,7 @@ app.whenReady().then(async () => {
   });
   setupIPC();
   setupUpdater();
+  setupCapture({ library, ingest, broadcast, mainWindow: () => mainWindow });
   buildMenu();
   createWindow();
 

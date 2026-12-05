@@ -92,6 +92,8 @@ export class Library {
       const raw = await fs.readFile(settingsFile(), 'utf8');
       const parsed = JSON.parse(raw) as Partial<Settings>;
       if (parsed.libraryPath) this.settings.libraryPath = parsed.libraryPath;
+      if (typeof parsed.captureHotkey === 'boolean') this.settings.captureHotkey = parsed.captureHotkey;
+      if (typeof parsed.captureBoardId === 'string') this.settings.captureBoardId = parsed.captureBoardId;
     } catch { /* first run */ }
     await this.loadIndex();
   }
@@ -382,6 +384,13 @@ export class Library {
     const rootResolved = path.resolve(this.root);
     if (abs !== rootResolved && !abs.startsWith(rootResolved + path.sep)) return null;
     return abs;
+  }
+
+  async updateSettings(patch: Partial<Omit<Settings, 'libraryPath'>>): Promise<Settings> {
+    Object.assign(this.settings, patch);
+    await fs.mkdir(app.getPath('userData'), { recursive: true });
+    await writeJsonAtomic(settingsFile(), this.settings);
+    return { ...this.settings };
   }
 
   // Library location --------------------------------------------------------

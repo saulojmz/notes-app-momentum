@@ -12,6 +12,7 @@ interface Props {
   selecting: boolean;
   onToggle: () => void;
   onClick: (e: React.MouseEvent) => void;
+  onContextMenu: (e: React.MouseEvent) => void;
   onOpen: () => void;
   onRetry: () => void;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -23,7 +24,7 @@ function ratio(pin: Pin): number {
   return pin.status === 'failed' ? 0.72 : 1;
 }
 
-export const PinCard = memo(function PinCard({ pin, width, selected, selecting, onToggle, onClick, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
+export const PinCard = memo(function PinCard({ pin, width, selected, selecting, onToggle, onClick, onContextMenu, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
   const [loaded, setLoaded] = useState(false);
   const height = Math.round(width * ratio(pin));
   const src = pinSrc(pin);
@@ -38,6 +39,7 @@ export const PinCard = memo(function PinCard({ pin, width, selected, selecting, 
       data-pin-id={pin.id}
       onPointerDown={onPointerDown}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       onDoubleClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className={clsx(

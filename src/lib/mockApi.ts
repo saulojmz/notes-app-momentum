@@ -76,6 +76,12 @@ export function createMockApi(): StashApi {
     revealLibrary: async () => undefined,
     openExternal: async (url) => { window.open(url, '_blank'); },
     readClipboardText: async () => '',
+    copyImage: async () => true,
+    copyText: async (text) => { await navigator.clipboard.writeText(text).catch(() => undefined); },
+    setActiveBoard: () => undefined,
+    captureSettings: async () => ({ enabled: true, accelerator: 'CommandOrControl+Alt+S', registered: false }),
+    setCaptureEnabled: async (enabled) => ({ enabled, accelerator: 'CommandOrControl+Alt+S', registered: false }),
+    captureNow: async () => undefined,
     chooseLibrary: async () => null,
   };
 }

@@ -34,11 +34,16 @@ export default defineConfig(({ command }) => ({
         },
         vite: { build: { outDir: 'dist-electron', rollupOptions: { external: ['electron'] } } },
       },
+      {
+        entry: 'electron/capture-preload.ts',
+        vite: { build: { outDir: 'dist-electron', rollupOptions: { external: ['electron'] } } },
+      },
     ]),
   ],
   resolve: {
     alias: { '@': path.resolve(__dirname, './src'), '@shared': path.resolve(__dirname, './shared') },
   },
   base: './',
+  build: { rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), capture: path.resolve(__dirname, 'capture.html') } } },
   server: { port: 5173 },
 }));

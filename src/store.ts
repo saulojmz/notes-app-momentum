@@ -15,6 +15,8 @@ export type DropTarget = { kind: 'trash' } | { kind: 'board'; id: string };
 
 export interface PinDrag { ids: string[]; over: DropTarget | null }
 
+export interface ContextMenuState { x: number; y: number; ids: string[] }
+
 export type HistoryEntry =
   | { kind: 'delete'; ids: string[] }
   | { kind: 'move'; from: Record<string, string> };
@@ -38,6 +40,7 @@ interface StashStore {
   trashPulse: number;
   update: UpdateStatus | null;
   history: HistoryEntry[];
+  contextMenu: ContextMenuState | null;
 
   load: () => Promise<void>;
   apply: (e: LibraryEvent) => void;
@@ -68,6 +71,8 @@ interface StashStore {
   pulseTrash: () => void;
   setUpdate: (update: UpdateStatus) => void;
   undo: () => Promise<void>;
+  setContextMenu: (menu: ContextMenuState | null) => void;
+  quickLook: () => void;
   chooseLibrary: () => Promise<void>;
 }
 
@@ -95,6 +100,7 @@ export const useStash = create<StashStore>((set, get) => ({
   trashPulse: 0,
   update: null,
   history: [],
+  contextMenu: null,
 
   load: async () => {
     const state = await api().getState();
@@ -108,9 +114,14 @@ export const useStash = create<StashStore>((set, get) => ({
     else if (e.type === 'pin-removed') set((s) => { const pins = { ...s.pins }; delete pins[e.id]; return { pins, selection: s.selection.filter((id) => id !== e.id), viewerId: s.viewerId === e.id ? null : s.viewerId }; });
     else if (e.type === 'boards') set({ boards: e.boards });
     else if (e.type === 'reload') { set({ view: { kind: 'all' }, selection: [], viewerId: null }); void get().load(); }
+    else if (e.type === 'notice') get().toast(e.text);
+    else if (e.type === 'open-board') get().setView({ kind: 'board', id: e.id });
   },
 
-  setView: (view) => set({ view, selection: [], search: view.kind === 'all' || view.kind === 'board' ? get().search : '' }),
+  setView: (view) => {
+    set({ view, selection: [], contextMenu: null, search: view.kind === 'all' || view.kind === 'board' ? get().search : '' });
+    api().setActiveBoard(view.kind === 'board' ? view.id : null);
+  },
   setSearch: (search) => set({ search }),
 
   select: (id, mode, ordered) => {
@@ -216,6 +227,13 @@ export const useStash = create<StashStore>((set, get) => ({
   setPinDrag: (pinDrag) => set({ pinDrag }),
   pulseTrash: () => set((s) => ({ trashPulse: s.trashPulse + 1 })),
   setUpdate: (update) => set({ update }),
+  setContextMenu: (contextMenu) => set({ contextMenu }),
+  quickLook: () => {
+    const { viewerId, selection, pins } = get();
+    if (viewerId) return set({ viewerId: null });
+    const first = selection.map((id) => pins[id]).find((p) => p && p.status === 'ready');
+    if (first) set({ viewerId: first.id });
+  },
   undo: async () => {
     const entry = get().history[get().history.length - 1];
     if (!entry) return;

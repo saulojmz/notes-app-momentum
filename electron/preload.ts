@@ -37,7 +37,13 @@ const api: StashApi = {
   revealLibrary: () => ipcRenderer.invoke('stash:revealLibrary'),
   openExternal: (url: string) => ipcRenderer.invoke('stash:openExternal', url),
   readClipboardText: () => ipcRenderer.invoke('stash:readClipboardText'),
+  copyImage: (id: string) => ipcRenderer.invoke('stash:copyImage', id),
+  copyText: (text: string) => ipcRenderer.invoke('stash:copyText', text),
   chooseLibrary: () => ipcRenderer.invoke('stash:chooseLibrary'),
+  setActiveBoard: (id: string | null) => ipcRenderer.send('stash:setActiveBoard', id),
+  captureSettings: () => ipcRenderer.invoke('stash:captureSettings'),
+  setCaptureEnabled: (enabled: boolean) => ipcRenderer.invoke('stash:setCaptureEnabled', enabled),
+  captureNow: () => ipcRenderer.invoke('stash:captureNow'),
 };
 
 contextBridge.exposeInMainWorld('stash', api);
