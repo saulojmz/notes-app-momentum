@@ -11,7 +11,7 @@ interface Props {
   onClick: (e: React.MouseEvent) => void;
   onOpen: () => void;
   onRetry: () => void;
-  onDragStart: (e: React.DragEvent) => void;
+  onPointerDown: (e: React.PointerEvent) => void;
   onMeasured: (w: number, h: number) => void;
 }
 
@@ -20,7 +20,7 @@ function ratio(pin: Pin): number {
   return pin.status === 'failed' ? 0.72 : 1;
 }
 
-export const PinCard = memo(function PinCard({ pin, width, selected, onClick, onOpen, onRetry, onDragStart, onMeasured }: Props) {
+export const PinCard = memo(function PinCard({ pin, width, selected, onClick, onOpen, onRetry, onPointerDown, onMeasured }: Props) {
   const [loaded, setLoaded] = useState(false);
   const height = Math.round(width * ratio(pin));
   const src = pinSrc(pin);
@@ -32,8 +32,8 @@ export const PinCard = memo(function PinCard({ pin, width, selected, onClick, on
       tabIndex={0}
       aria-label={pin.title || pin.sourceDomain || 'Pin'}
       aria-selected={selected}
-      draggable={pin.status === 'ready'}
-      onDragStart={onDragStart}
+      data-pin-id={pin.id}
+      onPointerDown={onPointerDown}
       onClick={onClick}
       onDoubleClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
@@ -74,7 +74,7 @@ export const PinCard = memo(function PinCard({ pin, width, selected, onClick, on
         </div>
       )}
       {pin.status === 'ready' && caption && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+        <div data-caption="1" className="pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
           <span className="truncate text-[12px] text-white/90">{caption}</span>
         </div>
       )}

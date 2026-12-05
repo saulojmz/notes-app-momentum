@@ -11,6 +11,10 @@ export interface PendingAdd { items: IngestInput[]; label: string }
 
 export interface ClipboardOffer { text: string; count: number; domain: string }
 
+export type DropTarget = { kind: 'trash' } | { kind: 'board'; id: string };
+
+export interface PinDrag { ids: string[]; over: DropTarget | null }
+
 interface StashStore {
   loaded: boolean;
   settings: Settings;
@@ -26,6 +30,8 @@ interface StashStore {
   dismissedClipboard: string | null;
   toasts: Toast[];
   newBoardOpen: boolean;
+  pinDrag: PinDrag | null;
+  trashPulse: number;
 
   load: () => Promise<void>;
   apply: (e: LibraryEvent) => void;
@@ -52,6 +58,8 @@ interface StashStore {
   checkClipboard: () => Promise<void>;
   dismissClipboard: () => void;
   setNewBoardOpen: (open: boolean) => void;
+  setPinDrag: (drag: PinDrag | null) => void;
+  pulseTrash: () => void;
   chooseLibrary: () => Promise<void>;
 }
 
@@ -75,6 +83,8 @@ export const useStash = create<StashStore>((set, get) => ({
   dismissedClipboard: null,
   toasts: [],
   newBoardOpen: false,
+  pinDrag: null,
+  trashPulse: 0,
 
   load: async () => {
     const state = await api().getState();
@@ -191,6 +201,8 @@ export const useStash = create<StashStore>((set, get) => ({
   },
   dismissClipboard: () => set((s) => ({ dismissedClipboard: s.clipboardOffer?.text ?? null, clipboardOffer: null })),
   setNewBoardOpen: (newBoardOpen) => set({ newBoardOpen }),
+  setPinDrag: (pinDrag) => set({ pinDrag }),
+  pulseTrash: () => set((s) => ({ trashPulse: s.trashPulse + 1 })),
 
   chooseLibrary: async () => {
     const settings = await api().chooseLibrary();

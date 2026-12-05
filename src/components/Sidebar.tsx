@@ -13,7 +13,7 @@ export function Sidebar({ counts, total, failed }: Props) {
   const setView = useStash((s) => s.setView);
   const setNewBoardOpen = useStash((s) => s.setNewBoardOpen);
   const addItems = useStash((s) => s.addItems);
-  const movePins = useStash((s) => s.movePins);
+  const pinOver = useStash((s) => (s.pinDrag?.over?.kind === 'board' ? s.pinDrag.over.id : null));
   const [dropId, setDropId] = useState<string | null>(null);
 
   const is = (v: View) => (view.kind === v.kind && (v.kind !== 'board' || (view.kind === 'board' && view.id === v.id)));
@@ -22,8 +22,6 @@ export function Sidebar({ counts, total, failed }: Props) {
     e.preventDefault();
     e.stopPropagation();
     setDropId(null);
-    const internal = e.dataTransfer.getData('application/x-stash-pins');
-    if (internal) return movePins(JSON.parse(internal) as string[], boardId);
     const items = await inputsFromDataTransfer(e.dataTransfer);
     await addItems(items, undefined, boardId);
   };
@@ -57,9 +55,10 @@ export function Sidebar({ counts, total, failed }: Props) {
             key={b.id}
             className="row mb-0.5"
             data-active={is({ kind: 'board', id: b.id })}
-            data-drop={dropId === b.id}
+            data-drop={dropId === b.id || pinOver === b.id}
+            data-drop-board={b.id}
             onClick={() => setView({ kind: 'board', id: b.id })}
-            onDragOver={(e) => { if (isExternalDrag(e.dataTransfer) || e.dataTransfer.types.includes('application/x-stash-pins')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; if (dropId !== b.id) setDropId(b.id); } }}
+            onDragOver={(e) => { if (isExternalDrag(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; if (dropId !== b.id) setDropId(b.id); } }}
             onDragLeave={() => setDropId((d) => (d === b.id ? null : d))}
             onDrop={(e) => void onDrop(e, b.id)}
           >

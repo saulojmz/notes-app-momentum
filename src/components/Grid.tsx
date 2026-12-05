@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Pin } from '@shared/types';
 import { useStash } from '@/store';
+import { beginPinDrag, justDragged } from '@/lib/pinDrag';
 import { PinCard } from './PinCard';
 
 const GAP = 12;
@@ -18,6 +19,10 @@ export function Grid({ pins, padTop = 0 }: Props) {
   const openViewer = useStash((s) => s.openViewer);
   const retryPins = useStash((s) => s.retryPins);
   const updatePin = useStash((s) => s.updatePin);
+  const setPinDrag = useStash((s) => s.setPinDrag);
+  const deletePins = useStash((s) => s.deletePins);
+  const movePins = useStash((s) => s.movePins);
+  const pulseTrash = useStash((s) => s.pulseTrash);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -49,17 +54,36 @@ export function Grid({ pins, padTop = 0 }: Props) {
 
   const onCardClick = useCallback((pin: Pin, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (justDragged()) return;
     if (e.shiftKey) select(pin.id, 'range', ordered);
     else if (e.metaKey || e.ctrlKey) select(pin.id, 'toggle', ordered);
     else if (pin.status === 'ready' && selectedSet.size <= 1) { select(pin.id, 'replace', ordered); openViewer(pin.id); }
     else select(pin.id, 'replace', ordered);
   }, [select, ordered, selectedSet, openViewer]);
 
-  const onDragStart = useCallback((pin: Pin, e: React.DragEvent) => {
+  const onPointerDown = useCallback((pin: Pin, e: React.PointerEvent) => {
+    if (pin.status === 'pending') return;
+    const card = e.currentTarget as HTMLElement;
     const ids = selectedSet.has(pin.id) ? [...selectedSet] : [pin.id];
-    e.dataTransfer.setData('application/x-stash-pins', JSON.stringify(ids));
-    e.dataTransfer.effectAllowed = 'move';
-  }, [selectedSet]);
+    const root = ref.current;
+    const extras = ids.length > 1 && root
+      ? ids.filter((id) => id !== pin.id).map((id) => root.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(id)}"]`)).filter((el): el is HTMLElement => !!el)
+      : [];
+    beginPinDrag(e, {
+      ids,
+      card,
+      extras,
+      onOver: (over) => setPinDrag({ ids, over }),
+      onDrop: (target) => {
+        setPinDrag(null);
+        if (!target) return;
+        if (target.kind === 'trash') { pulseTrash(); void deletePins(ids); return; }
+        const { pins: all } = useStash.getState();
+        const moving = ids.filter((id) => all[id] && all[id].boardId !== target.id);
+        if (moving.length) void movePins(moving, target.id);
+      },
+    });
+  }, [selectedSet, setPinDrag, deletePins, movePins, pulseTrash]);
 
   useEffect(() => {
     const el = ref.current;
@@ -83,7 +107,7 @@ export function Grid({ pins, padTop = 0 }: Props) {
                 onClick={(e) => onCardClick(pin, e)}
                 onOpen={() => pin.status === 'ready' && openViewer(pin.id)}
                 onRetry={() => void retryPins([pin.id])}
-                onDragStart={(e) => onDragStart(pin, e)}
+                onPointerDown={(e) => onPointerDown(pin, e)}
                 onMeasured={(w, h) => void updatePin(pin.id, { width: w, height: h })}
               />
             ))}

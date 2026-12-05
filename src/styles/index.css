@@ -121,7 +121,59 @@ textarea.field { @apply h-auto py-2 leading-5; resize: vertical; }
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
 }
+/* Pin drag: a live ghost that follows the pointer and warps into the trash */
+body.pin-dragging, body.pin-dragging * { cursor: grabbing !important; }
+.pin-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  will-change: transform;
+}
+.pin-ghost-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 240ms var(--ease), filter 240ms linear, opacity 240ms var(--ease);
+  will-change: transform, filter, opacity;
+}
+.pin-ghost-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(237, 237, 237, 0.1);
+}
+.pin-ghost-card img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 1 !important; }
+.pin-ghost-card [data-caption] { display: none; }
+.pin-ghost-extra { opacity: 0.85; }
+.pin-ghost-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--fg);
+  color: var(--page);
+  font: 500 12px/22px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes gulp {
+  0% { transform: scale(1.1); }
+  35% { transform: scale(1.28); }
+  70% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+.gulp { animation: gulp 420ms var(--ease) both; }
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; background: var(--raised); }
-  .rise, .fade { animation: none; }
+  .rise, .fade, .gulp { animation: none; }
+  .pin-ghost-inner { transition: none; }
 }

@@ -13,6 +13,7 @@ import { EmptyBoard, FirstRun, NoResults } from '@/components/Empty';
 import { BoardPicker } from '@/components/BoardPicker';
 import { ConfirmDialog, PromptDialog } from '@/components/Dialog';
 import { Toasts } from '@/components/Toasts';
+import { TrashCan } from '@/components/TrashCan';
 
 export default function App() {
   const s = useStash();
@@ -123,7 +124,7 @@ export default function App() {
     <div className="relative flex h-full w-full bg-page" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={(e) => void onDrop(e)}>
       <Sidebar counts={counts} total={all.length} failed={failed.length} />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         {gridView ? (
           <>
             <TopBar
@@ -146,13 +147,14 @@ export default function App() {
                 <button className="btn btn-ghost ml-auto h-7 w-7 justify-center px-0" aria-label="Dismiss" onClick={s.dismissClipboard}><X size={14} strokeWidth={1.5} /></button>
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-20">
               {boards.length === 0 && all.length === 0 ? <FirstRun />
                 : list.length === 0 && search.trim() ? <NoResults query={search.trim()} />
                 : list.length === 0 && board ? <EmptyBoard name={board.name} />
                 : list.length === 0 ? <EmptyBoard name="Your stash" />
                 : <Grid pins={list} padTop={4} />}
             </div>
+            {all.length > 0 && <TrashCan onClick={() => { if (selection.length) requestDelete(selection); }} />}
           </>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-12">
