@@ -27,7 +27,7 @@ TILES = {
   'brick':   dict(src='red_brick_03', size=1024, sat=.8, mean=.11, tint=(1.05, 1, .95), ao=.8, contrast=1.1),
   'plaster': dict(src='painted_plaster_wall', size=1024, sat=.6, mean=.24, tint=(1.22, .98, .72), ao=.6, contrast=1.5),
   'oak':     dict(src='oak_veneer_01', size=2048, sat=.9, mean=.20, tint=(1.10, .98, .82), ao=.8, contrast=1.35),
-  'beam':    dict(src='rough_wood', size=1024, sat=1.0, mean=.13, tint=(1.45, 1.0, .62), ao=.9, contrast=1.15),
+  'beam':    dict(src='rough_wood', size=1024, sat=.9, mean=.15, tint=(1.28, 1.0, .72), ao=.9, contrast=1.15),
   'paint':   dict(src='oak_veneer_05', size=512, sat=0, mean=.8, tint=(1, 1, 1), ao=.5, contrast=.25, qa=70),
   'velvet':  dict(src='velour_velvet', size=512, sat=0, mean=.8, tint=(1, 1, 1), ao=.8, contrast=1.6),
   'bark':    dict(src='bark_brown_02', size=1024, sat=.35, mean=.10, tint=(1.15, 1, .85), ao=.9, contrast=1.1),
@@ -45,7 +45,7 @@ PROPS = {
   'tea_set_01': dict(m='tea_set_01', size=1024),
   'round_wooden_table_01': dict(m='round_wooden_table_01', size=1024, sat=.72, mean=.075, contrast=1.1),
   'side_table_tall_01': dict(m='side_table_tall_01', size=512),
-  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024),
+  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024, metal=.72, mean=.30, tint=(1.0, .74, .40), sat=.6),
   'fancy_picture_frame_01': dict(m='fancy_picture_frame_01', size=512),
   'fancy_picture_frame_01_canvas': dict(m='fancy_picture_frame_01', size=1024),
   'fancy_picture_frame_02_canvas': dict(m='fancy_picture_frame_02', size=512),
@@ -92,6 +92,7 @@ def prop(name):
     save(name + '_n', nr(n, mr[..., 1] if mr is not None else np.full(n.shape[:2], p.get('roughnessFactor', .6))), 84)
     metal = mr[..., 2] if mr is not None else np.zeros(1)
     if p.get('metallicFactor', 1) == 0: metal = metal * 0
+    if 'metal' in c: metal = np.full(1, c['metal'])
     lo, hi, mean = np.percentile(metal, 2), np.percentile(metal, 98), float(metal.mean())
     info = dict(metal=round(mean, 3), alpha=bool(a[..., 3].min() < .5))
     if hi - lo > .3:

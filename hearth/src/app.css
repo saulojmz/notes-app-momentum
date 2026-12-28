@@ -150,7 +150,7 @@ html.hearth-still, html.hearth-still * { cursor: none !important; }
   [data-view='home'] .hint.is-on { transform: none; }
 }
 @media (max-width: 1099px) { [data-view='home'] .hint { bottom: auto; top: calc(var(--edge) + var(--st) + 60px); width: max-content; } }
-[data-view='reading'] .hint { bottom: calc(var(--edge) + var(--sb) + 68px); }
+[data-view='reading'] .hint { top: auto; bottom: calc(var(--edge) + var(--sb) + 68px); }
 .slips { position: absolute; top: calc(var(--edge) + var(--st)); left: 50%; width: min(400px, calc(100% - 32px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .toasts { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
 .toasts:empty { display: none; }

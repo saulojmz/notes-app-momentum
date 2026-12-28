@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { BookRecord, Ctx, FireState, QualityTier, Settings, TocEntry, BookSource, UIActions, ViewName } from './contracts';
 import { Director } from './director';
+import { bookDims } from './dims';
+import { Pacer } from './pace';
 import { loadSettings, saveSettings } from './settings';
 import { createRoom } from '../room';
 import { createFire } from '../fire';
@@ -18,6 +20,8 @@ interface Desktop {
   onMenu?(cb: (command: string) => void): void;
 }
 
+/** Where a book goes when its place is gone, e.g. removed in another window. */
+const NOWHERE = { position: new THREE.Vector3(1.35, 1.6, 0.2), quaternion: new THREE.Quaternion() };
 const BOOKCASE = new THREE.Box3(new THREE.Vector3(0.4, 0.9, 0), new THREE.Vector3(2.3, 2.45, 0.4));
 
 export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
@@ -55,7 +59,10 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   let view: ViewName = 'home';
   let entered = false;
   let source: BookSource | null = null;
-  let busy = false;
+  /** Book being fetched before it can leave the shelf, and the ticket that a newer wish invalidates. */
+  let fetching: string | null = null, ticket = 0;
+  /** Set while the book flies home; a book picked meanwhile waits in `queued`. */
+  let closing: Promise<void> | null = null, queued: string | null = null;
 
   const actions: UIActions = {
     enter, goto, importFiles: files => { void importFiles(files); },
@@ -77,6 +84,9 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   const shelf = createShelf(ctx);
   const reader = createReader(ctx);
   const pipeline = createPipeline(ctx);
+  /** Starts at the resolution this tier can afford, so no resize interrupts the opening shot. */
+  const fitDpr = () => { dprCap = Math.min(maxDpr(), pipeline.stats.suggestedDpr); };
+  fitDpr(); applySize(); pipeline.resize();
   const director = new Director(camera);
   let keyboardFocus: string | null = null;
   pipeline.setReveal(0);
@@ -105,7 +115,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     ctx.quality = q;
     for (const s of [room, fire, ambience, shelf, reader]) s.setQuality?.(q);
     pipeline.setQuality(q);
-    dprCap = maxDpr();
+    fitDpr();
     resize();
   }
 
@@ -121,9 +131,14 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     return shelfJob;
   }
 
-  async function importFiles(files: File[]): Promise<void> {
+  let importJob: Promise<void> = Promise.resolve();
+  /** One batch at a time, so progress and arrivals never interleave. */
+  function importFiles(files: File[]): Promise<void> {
+    return (importJob = importJob.then(() => importBatch(files)).catch(fail));
+  }
+  async function importBatch(files: File[]): Promise<void> {
     if (!files.length) return;
-    if (view === 'reading') await closeBook();
+    if (source) await closeBook();
     if (view !== 'shelf') goto('shelf');
     let last: BookRecord | null = null;
     for (const file of files) {
@@ -137,7 +152,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
       } catch (e) { fail(e); }
     }
     ui.setImport(null);
-    if (last) { keyboardFocus = last.id; shelf.focusBook(last.id); }
+    if (last && view === 'shelf') { keyboardFocus = last.id; shelf.focusBook(last.id); }
   }
 
   /* ---------- navigation ---------- */
@@ -150,12 +165,16 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     ui.setView('home');
   }
 
+  let clickLock = 0, wheelAcc = 0, wheelLock = 0;
   function goto(v: 'home' | 'shelf'): void {
     if (view === 'reading') { void closeBook(v); return; }
     setView(v);
   }
   function setView(v: ViewName, seconds?: number): void {
     view = v;
+    if (v !== 'reading') { ticket++; fetching = null; queued = null; }
+    // The second half of a double-click, or a trackpad's tail, belongs to the view that was just left.
+    clickLock = performance.now() + 350; wheelLock = performance.now() + 300; wheelAcc = 0;
     clearHover();
     if (ctx.reducedMotion) director.cut(v); else director.go(v, seconds);
     ui.setView(v);
@@ -164,52 +183,57 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     keyboardFocus = null; shelf.focusBook(null); shelf.pointer(null); ui.setHover(null, null); lastHover = null;
   }
 
+  /** Opens a book. While it is still being fetched, a newer choice or a change of view replaces it. */
   async function openBook(id: string): Promise<void> {
-    if (busy || view === 'reading') return;
-    busy = true;
-    let taken = false;
+    if (view === 'reading' || fetching === id) return;
+    if (closing) { queued = id; return; }
+    const mine = ++ticket;
+    fetching = id;
+    let next: BookSource | null = null, taken = false;
     try {
-      const next = await library.open(id);
+      next = await library.open(id);
       // Cover art and lettering must be decoded before the shelf copy disappears.
-      await reader.prepare(next);
-      clearHover();
+      if (mine === ticket) await reader.prepare(next);
+      if (mine !== ticket) { next.dispose(); return; }
       const pose = shelf.take(id);
       if (!pose) throw new Error('That book could not be found on the shelf.');
-      taken = true;
-      source = next;
+      taken = true; fetching = null;
+      const mineSource = source = next;
       audio.play('slide', 0.8);
       ui.setToc([]);
-      void next.toc().then(t => { if (source === next) ui.setToc(t as TocEntry[]); }).catch(() => {});
+      void next.toc().then(t => { if (source === mineSource) ui.setToc(t as TocEntry[]); }).catch(() => {});
       reader.setBookmarks(next.record.bookmarks);
       setView('reading', 1.9);
       void library.update(id, { lastOpenedAt: Date.now() }).catch(() => {});
       await reader.open(next, pose, next.record.lastPage);
     } catch (e) {
       if (taken) shelf.put(id);
-      source?.dispose(); source = null;
+      next?.dispose();
+      if (source === next) source = null;
       if ((view as ViewName) === 'reading') setView('shelf');
-      fail(e);
-    } finally { busy = false; }
+      if (mine === ticket || taken) fail(e);
+    } finally { if (fetching === id) fetching = null; }
   }
 
-  async function closeBook(to: 'home' | 'shelf' = 'shelf'): Promise<void> {
-    if (busy || !source) return;
-    busy = true;
-    const closing = source;
-    const id = closing.record.id;
-    try {
-      const slot = shelf.slotPose(id);
+  function closeBook(to: 'home' | 'shelf' = 'shelf'): Promise<void> {
+    if (closing) return closing;
+    const was = source;
+    if (!was) return Promise.resolve();
+    const id = was.record.id;
+    const fly = async () => {
       setView(to, 1.9);
-      if (slot) await reader.close(slot);
-    } catch (e) { fail(e); }
-    finally {
+      await reader.close(shelf.slotPose(id) ?? { ...NOWHERE, dims: bookDims(was.record) });
+    };
+    closing = fly().catch(fail).finally(() => {
       shelf.put(id);
       audio.play('thud', 0.35);
-      closing.dispose();
-      source = null;
+      was.dispose();
+      source = null; closing = null;
       ui.setReader(reader.state, null);
-      busy = false;
-    }
+      const next = queued; queued = null;
+      if (next) void openBook(next);
+    });
+    return closing;
   }
 
   function toggleBookmark(page: number): void {
@@ -252,13 +276,13 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
 
   /* ---------- pointer input ---------- */
   const ndc = new THREE.Vector2(9, 9);
+  const OFF = new THREE.Vector2(9, 9);
   const ray = new THREE.Raycaster();
   const hit = new THREE.Vector3();
   const pointers = new Map<number, { x: number; y: number }>();
   let inside = false, down: { x: number; y: number; id: number; consumed: boolean; moved: boolean } | null = null;
   let pinch: { dist: number; zoom: number } | null = null;
   let lastHover: string | null = null;
-  let wheelAcc = 0, wheelLock = 0;
 
   const toNdc = (e: { clientX: number; clientY: number }) => ndc.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
   const pinchDist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -269,7 +293,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     toNdc(e); inside = true;
     if (pointers.size === 2 && view === 'reading') {
-      if (down?.consumed) reader.pointerUp(ndc);
+      if (down?.consumed) reader.pointerCancel();
       down = null; pinch = { dist: pinchDist(), zoom: reader.state.zoom };
       return;
     }
@@ -300,14 +324,15 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (!down || e.pointerId !== down.id) return;
     const d = down; down = null;
     toNdc(e);
-    if (d.consumed) { reader.pointerUp(ndc); return; }
-    if (d.moved || cancelled) return;
-    click();
-    if (e.pointerType !== 'mouse') { inside = false; }
+    const touch = e.pointerType !== 'mouse';
+    if (d.consumed) { if (cancelled) reader.pointerCancel(); else reader.pointerUp(ndc); }
+    else if (!d.moved && !cancelled) click(touch);
+    // A finger that has gone is not hovering over anything.
+    if (touch) { inside = false; reader.pointerMove(OFF); }
   };
   canvas.addEventListener('pointerup', e => release(e, false));
   canvas.addEventListener('pointercancel', e => release(e, true));
-  canvas.addEventListener('pointerleave', () => { if (!down) inside = false; });
+  canvas.addEventListener('pointerleave', () => { if (!down) { inside = false; reader.pointerMove(OFF); } });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   function overFire(): boolean {
@@ -318,8 +343,14 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     ray.setFromCamera(ndc, camera);
     return ray.ray.intersectBox(BOOKCASE, hit) !== null;
   }
-  function click(): void {
-    if (view === 'reading') { if (reader.state.phase === 'reading' && reader.state.zoom < 1.01) void closeBook(); return; }
+  function click(touch: boolean): void {
+    if (performance.now() < clickLock) return;
+    if (view === 'reading') {
+      // On a phone the space above and below the page is where one taps to bring the controls back.
+      const wakes = touch && (innerWidth < innerHeight || Math.abs(ndc.y) > 0.72);
+      if (reader.state.phase === 'reading' && reader.state.zoom < 1.01 && !wakes) void closeBook();
+      return;
+    }
     if (overFire()) { fire.poke(); audio.play('poke', 1); return; }
     if (view === 'home') { if (overBookcase()) setView('shelf'); return; }
     const id = shelf.pointer(ndc);
@@ -352,17 +383,31 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     }
   }, { passive: false });
 
+  const ahead = new THREE.Vector3();
+  let halfId = '', halfWidth = 0;
+  function labelAnchor(id: string): { x: number; y: number; half: number } | null {
+    const a = shelf.labelAnchor(id);
+    if (!a) return null;
+    if (halfId !== id) {
+      halfId = id; halfWidth = 0;
+      const p = shelf.slotPose(id);
+      if (p) for (const [axis, size] of [[ahead.set(1, 0, 0), p.dims.width], [ahead.set(0, 0, 1), p.dims.thickness]] as const) halfWidth += Math.abs(axis.applyQuaternion(p.quaternion).x) * size / 2;
+    }
+    const px = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.2, camera.position.z - 0.32));
+    return { ...a, half: halfWidth * px };
+  }
   function updateHover(): void {
     let id: string | null = null;
-    if (view === 'shelf' && !busy) {
+    if (view === 'shelf') {
       id = inside && !ui.capturing ? shelf.pointer(ndc) : shelf.pointer(null);
       id = keyboardFocus ?? id;
     }
     const rec = id ? library.list().find(b => b.id === id) ?? null : null;
     if (id !== lastHover) { lastHover = id; if (id) audio.play('hover', 0.5); }
-    if (view === 'shelf') ui.setHover(rec, id ? shelf.labelAnchor(id) : null);
+    if (view === 'shelf') ui.setHover(rec, id ? labelAnchor(id) : null);
     let cursor = 'default';
-    if (view === 'reading') cursor = reader.cursor;
+    if (fetching) cursor = 'progress';
+    else if (view === 'reading') cursor = reader.cursor;
     else if (inside && entered) cursor = id || overFire() || (view === 'home' && overBookcase()) ? 'pointer' : 'default';
     if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   }
@@ -375,24 +420,33 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     pipeline.resize();
     for (const s of [room, fire, ambience, shelf, reader]) s.resize?.();
   }
+  const pacer = new Pacer();
+  /**
+   * A page being turned gets every refresh the display has. The room is as good at 60, and a page being read, or a window
+   * that is not in use, only has firelight breathing on it: 30 keeps the fans quiet.
+   */
   function frame(now: number): void {
     if (!running) return;
     requestAnimationFrame(frame);
+    const reading = reader.state.phase === 'reading', turning = view === 'reading' && (!reader.idle || slide !== slideTo);
+    const resting = !turning && (reading || !document.hasFocus());
+    if (!pacer.due(now, resting ? 30 : turning && reading ? 240 : 60)) return;
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
-    step(dt);
+    step(dt, resting);
   }
   // An open contents/search drawer would cover the right-hand page, so the whole view slides left to make room.
-  let slide = 0;
+  let slide = 0, slideTo = 0;
   function slideForDrawer(dt: number): void {
     const open = view === 'reading' && innerWidth > 900 && document.querySelector('.hearth-ui.has-drawer') !== null;
     const want = open ? Math.min(190, innerWidth * 0.13) : 0;
+    slideTo = want;
     if (slide === want) return;
     slide = Math.abs(want - slide) < 0.5 ? want : slide + (want - slide) * Math.min(1, dt * (ctx.reducedMotion ? 60 : 6));
     if (slide) camera.setViewOffset(innerWidth, innerHeight, slide, 0, innerWidth, innerHeight);
     else camera.clearViewOffset();
   }
-  function step(dt: number): void {
+  function step(dt: number, capped = false): void {
     ctx.time += dt;
     renderer.info.reset();
     fire.update(dt); room.update(dt); ambience.update(dt); shelf.update(dt);
@@ -407,7 +461,8 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     }
     pipeline.setFocus(reader.state.focus);
     audio.update(dt, fireState, reader.state.focus);
-    pipeline.render(dt);
+    fire.prepass();
+    pipeline.render(dt, capped);
     dprCheck += dt;
     if (dprCheck > 1.5 && entered) {
       dprCheck = 0;
@@ -419,6 +474,8 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); running = false; ui.toast('The graphics driver paused. Reload to relight the fire.', 'error'); });
+  // Textures were released after upload, so starting over is the only way back; the page being read is kept.
+  canvas.addEventListener('webglcontextrestored', () => { if (library.persistent) location.reload(); });
   window.addEventListener('pagehide', () => { if (source) void library.update(source.record.id, { lastPage: source.record.lastPage }); });
 
   desktop?.onMenu?.(command => {
@@ -476,7 +533,11 @@ function guessQuality(renderer: THREE.WebGLRenderer): QualityTier {
   const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
   if (/swiftshader|llvmpipe|software|basic render/.test(name)) return 'low';
   if (/mobile|android|iphone|ipad/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 500) return 'medium';
+  // iPads introduce themselves as Macs.
+  if (/mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1) return 'medium';
+  if (/intel/.test(name) && !/arc/.test(name)) return /iris|xe/.test(name) ? 'medium' : 'low';
+  // Graphics built into AMD and Qualcomm processors, some of which carry "RX" in their name too.
+  if (/radeon\S* (rx )?(vega \d+ )?(\d+m )?graphics|adreno|mali|geforce mx/.test(name)) return 'medium';
   if (/rtx|radeon rx|apple m\d+ (max|ultra|pro)/.test(name)) return 'ultra';
-  if (/intel/.test(name) && !/arc/.test(name)) return 'medium';
   return 'high';
 }

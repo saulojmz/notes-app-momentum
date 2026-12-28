@@ -7,7 +7,7 @@ WICKS, META = [], {}
 sm = lambda a, b_, x: (lambda t: t * t * (3 - 2 * t))(max(0, min(1, (x - a) / (b_ - a))))
 
 # palette: linear tints, multiplied onto the tiles
-GREEN = (.060, .122, .092); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.34, .13, .065); BRASS = (.80, .55, .24); IRON = (.05, .047, .045)
+GREEN = (.060, .122, .092); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.27, .155, .085); BRASS = (.80, .55, .24); IRON = (.05, .047, .045)
 def vary(c, a=.12): k = 1 + rng.uniform(-a, a); return tuple(x * k for x in c)
 
 # ---------- shell ----------
@@ -89,22 +89,22 @@ OX0, OX1, OY0, OY1 = -1.25, -.25, .12, .90
 def soot_breast(p):
     # smoke stain above the opening, slight darkening at the foot
     s = math.exp(-((p.x + .75) / .55) ** 2) * sm(1.75, 1.05, p.y) * (p.z > .3) * .45; k = (1 - s) * (.82 + .18 * sm(0, .4, p.y)); return (k, k * (1 - s * .05), k * (1 - s * .1))
-pathwall('breast', [(-1.75, 0), (-1.75, .45), (.25, .45), (.25, 0)], 0, 2.7, 'stone', 'rustic_stone_wall_02', .085, step=.0095, r=.022, tris=78000, base=-.004,
+pathwall('breast', [(-1.75, 0), (-1.75, .45), (.25, .45), (.25, 0)], 0, 2.7, 'stone', 'rustic_stone_wall_02', .085, step=.0095, r=.022, tris=60000, base=-.004,
          hole=lambda x, y, z: z > .40 and -1.385 < x < -.115 and y < 1.075, tintfn=soot_breast, off=(.13, .31))
 DR = (.92, .88, .82)
-def block(lo, hi, **k): return rbox('block', lo, hi, 'dressed', r=.011, res=.016, amp=.0045, freq=9, tint=(lambda q: tuple(c * q for c in DR))(rng.uniform(.78, 1.05)), **k)
+def block(lo, hi, **k): return rbox('block', lo, hi, 'dressed', r=.011, res=.020, amp=.0045, freq=9, tint=(lambda q: tuple(c * q for c in DR))(rng.uniform(.78, 1.05)), **k)
 ys = [.12, .335, .52, .73, .90]
 for xa, xb in ((-1.425, OX0), (OX1, -.075)):
-    for i in range(4): e = .0 if i % 2 else .012; block((xa - (e if xa < -1 else 0), ys[i] + .003, .27), (xb + (e if xb > -.2 else 0), ys[i + 1] - .003, .482 + rng.uniform(-.003, .004)))
+    for i in range(4): e = .0 if i % 2 else .012; block((xa - (e if xa < -1 else 0), ys[i] + .0004, .27), (xb + (e if xb > -.2 else 0), ys[i + 1] - .0004, .482 + rng.uniform(-.003, .004)))
 n = 7; lx0, lx1 = -1.425, -.075; cx = -.75
 for i in range(n):
     a, c = lx0 + (lx1 - lx0) * i / n, lx0 + (lx1 - lx0) * (i + 1) / n; key = i == n // 2; top = 1.115 if key else 1.095
     wv = lambda g, a=a, c=c, i=i: (g[0] + (g[0] - cx) * .32 * (g[1] - .995) / .2 * (max(0, min(1, (g[0] - a) / (c - a))) if i == 0 else max(0, min(1, (c - g[0]) / (c - a))) if i == n - 1 else 1), g[1], g[2])
-    block((a + .0025, OY1 + (-.0 if not key else -.008), .27), (c - .0025, top, .486 + (.012 if key else rng.uniform(-.003, .003))), warp=wv)
+    block((a + .0004, OY1 + (-.0 if not key else -.008), .27), (c - .0004, top, .486 + (.012 if key else rng.uniform(-.003, .003))), warp=wv)
 # mortar core: fills the joints and closes every sightline between surround and firebrick
 MO = (.42, .39, .35)
-for xa, xb in ((-1.415, OX0 - .007), (OX1 + .007, -.085)): box('mortar', (xa, .09, .262), (xb, 1.09, .474), 'dressed', MO, bevel=0, w=.8)
-box('mortar', (-1.415, OY1 + .007, .262), (-.085, 1.086, .474), 'dressed', MO, bevel=0, w=.8)
+for xa, xb in ((-1.415, OX0 - .007), (OX1 + .007, -.085)): box('mortar', (xa, .09, .262), (xb, 1.09, .462), 'dressed', MO, bevel=0, w=.8)
+box('mortar', (-1.415, OY1 + .007, .262), (-.085, 1.086, .462), 'dressed', MO, bevel=0, w=.8)
 # firebox
 def soot(p):
     # heavy soot: near-black throat and corners, a cleaner halo only where the coals have burnt it off, bare brick at the mouth
@@ -112,22 +112,22 @@ def soot(p):
     burn = math.exp(-((p.x + .75) / .30) ** 2 - ((p.y - .28) / .15) ** 2); mouth = sm(.12, .30, p.z)
     k = .045 + .17 * up * (.6 + .4 * n) + .13 * burn + .16 * mouth * up; return (k, k * .94, k * .88)
 def lean(q): x, y, z = q; f = sm(.45, 1.1, y) * .16; return (x + (-.75 - x) * f * .5, y, z + f * (.32 if z < .05 else .1 * (1 - z / .45)))
-pathwall('firebox', [(OX0 - .015, .29), (-1.13, -.10), (-.37, -.10), (OX1 + .015, .29)], .10, 1.12, 'brick', 'red_brick_03', .03, step=.0095, r=.012, tris=26000, tintfn=soot, off=(.12, .06), lean=lean, w=1.0)
+pathwall('firebox', [(OX0 - .015, .29), (-1.13, -.10), (-.37, -.10), (OX1 + .015, .29)], .10, 1.12, 'brick', 'red_brick_03', .03, step=.0095, r=.012, tris=20000, tintfn=soot, off=(.12, .06), lean=lean, w=1.0)
 box('throat', (-1.3, 1.08, -.14), (-.2, 1.12, .30), 'brick', (.05, .045, .04), bevel=0, w=.4)
 box('lintelback', (-1.27, .905, .235), (-.23, 1.10, .275), 'brick', (.05, .046, .042), bevel=0, w=.6)
 fl = grid('firefloor', 56, 34, lambda i, j: (-1.27 + 1.04 * i / 56, .117 + .010 * max(0, fbm((i * .02, 3, j * .02), 7)) * sm(.40, .2, -.12 + .60 * j / 34) , -.12 + .60 * j / 34), 'brick', uv=lambda i, j: (1.04 * i / 56 + .3, .60 * j / 34), lm=lambda i, j: (1.04 * i / 56, .60 * j / 34), up=(0, 1, 0),
           tintfn=lambda p: (lambda k: (k, k * .96, k * .92))(.14 + .34 * math.exp(-((p.x + .75) / .30) ** 2 - ((p.z - .16) / .17) ** 2)))
 # hearth slab: three flags on a coursed base
 hx = [-1.95, -1.21, -.36, .45]
-for i in range(3): rbox('flag', (hx[i] + .002, .066, .455 if i != 1 else .455), (hx[i + 1] - .002, .120, .950), 'dressed', r=.011, res=.022, amp=.0028, freq=5, tint=tuple(c * k for c, k in zip((.80, .76, .71), (rng.uniform(.88, 1),) * 3)))
-for xa, xb in ((-1.95, -1.755), (.255, .45)): rbox('flag', (xa, .066, .004), (xb, .120, .452), 'dressed', r=.011, res=.022, amp=.0028, freq=5, tint=(.72, .68, .63))
+for i in range(3): rbox('flag', (hx[i] + .002, .066, .455 if i != 1 else .455), (hx[i + 1] - .002, .120, .950), 'dressed', r=.011, res=.030, amp=.0028, freq=5, tint=tuple(c * k for c, k in zip((.80, .76, .71), (rng.uniform(.88, 1),) * 3)))
+for xa, xb in ((-1.95, -1.755), (.255, .45)): rbox('flag', (xa, .066, .004), (xb, .120, .452), 'dressed', r=.011, res=.030, amp=.0028, freq=5, tint=(.72, .68, .63))
 bx = [-1.93, -1.42, -.98, -.45, .02, .43]
-for i in range(5): rbox('riser', (bx[i] + .002, -.01, .62), (bx[i + 1] - .002, .067, .930), 'dressed', r=.009, res=.022, amp=.004, freq=7, tint=(lambda q: tuple(c * q for c in DR))(rng.uniform(.6, .78)))
+for i in range(5): rbox('riser', (bx[i] + .002, -.01, .62), (bx[i + 1] - .002, .067, .930), 'dressed', r=.009, res=.030, amp=.004, freq=7, tint=(lambda q: tuple(c * q for c in DR))(rng.uniform(.6, .78)))
 for xa, xb in ((-1.93, -1.75), (.25, .43)): rbox('riser', (xa, -.01, .01), (xb, .067, .63), 'dressed', r=.009, res=.03, amp=.004, freq=7, tint=(.6, .57, .53))
 # mantel
 OAKB = (1.15, 1.0, .85)
 def adze(p, n): return -.0035 * max(0, math.sin(p[0] * 38 + 3 * fbm((p[0], p[1] * 2, p[2] * 2), 2)) * noise.noise((p[0] * 9, p[1] * 14, p[2] * 14)) + .15)
-rbox('mantel', (-1.8, 1.22, .40), (.3, 1.36, .72), 'beam', r=.013, res=.015, amp=.007, freq=4, grain=0, stretch=(.35, 1, 1), tint=OAKB, disp=adze)
+rbox('mantel', (-1.8, 1.22, .40), (.3, 1.36, .72), 'beam', r=.013, res=.019, amp=.007, freq=4, grain=0, stretch=(.35, 1, 1), tint=OAKB, disp=adze)
 for xa in (-1.565, -.075):
     prof = [(.44, 1.222), (.655, 1.222), (.655, 1.175), (.64, 1.165)] + [(.64 - .165 * math.sin(t * math.pi / 2), 1.165 - .16 * (1 - math.cos(t * math.pi / 2)) - .0) for t in np.linspace(0, 1, 9)][1:] + [(.475, .975), (.44, .965)]
     bm = bmesh.new(); L = [bm.verts.new(b((xa, y, z))) for z, y in prof]; f = bm.faces.new(L); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)], vec=b((.13, 0, 0)))

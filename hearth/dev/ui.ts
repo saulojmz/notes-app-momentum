@@ -71,7 +71,7 @@ const books: BookRecord[] = await Promise.all(spec.map(async ([title, author, pa
   id: `b${i}`, kind: 'pdf' as const, title, author, pageCount, aspect: 0.68, addedAt: 1000 - i, lastOpenedAt: lastPage ? 5000 - i : null, lastPage, cover: await cover(title, accent, ink), accent, ink, bookmarks: i === 0 ? [21, 57, 140] : [],
 })));
 const toc: TocEntry[] = [
-  ['Preface', 5, 0], ['The benefit of asking the right questions', 11, 0], ['Critical thinking to the rescue', 12, 1], ['The sponge and panning for gold', 14, 1], ['The myth of the “right answer”', 17, 1],
+  ['Preface', 5, 0], ['The first frost', 11, 0], ['A lamp in the hall', 12, 1], ['Kindling', 14, 1], ['Letters by candlelight', 17, 1],
   ['What are the issue and the conclusion?', 25, 0], ['What are the reasons?', 37, 0], ['What words or phrases are ambiguous?', 48, 0], ['Locating key terms and phrases', 49, 1], ['Checking for ambiguity', 52, 1],
   ['What are the value and descriptive assumptions?', 61, 0], ['Are there any fallacies in the reasoning?', 83, 0], ['How good is the evidence?', 101, 0], ['Are there rival causes?', 139, 0], ['What reasonable conclusions are possible?', 172, 0], ['Index', 186, 0],
 ].map(([title, page, depth]) => ({ title, page, depth }) as TocEntry);

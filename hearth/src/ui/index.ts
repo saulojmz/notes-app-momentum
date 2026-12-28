@@ -435,9 +435,14 @@ export function createUI(actions: UIActions): HearthUI {
         label.classList.toggle('is-started', isInProgress(book));
         labelW = label.offsetWidth; labelH = label.offsetHeight;
       }
-      const x = Math.round(Math.min(Math.max(anchor.x - labelW / 2, 12), innerWidth - labelW - 12));
-      const above = anchor.y - labelH - 14;
-      const y = Math.round(Math.max(above, 88));
+      let x = anchor.x - labelW / 2, y = anchor.y - labelH - 14;
+      if (y < 88) {
+        // No headroom: stand beside the book rather than in front of it.
+        const gap = (anchor.half ?? 0) + 18;
+        y = Math.min(Math.max(anchor.y + 8, 88), innerHeight - labelH - 12);
+        x = anchor.x + gap + labelW + 12 <= innerWidth ? anchor.x + gap : anchor.x - gap - labelW;
+      }
+      x = Math.round(Math.min(Math.max(x, 12), innerWidth - labelW - 12)); y = Math.round(y);
       label.style.transform = `translate(${x}px, ${y}px)`;
       label.classList.add('is-on');
     },

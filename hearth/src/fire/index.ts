@@ -39,6 +39,8 @@ export function createFire(ctx: Ctx): Fire {
   // Start well inside the noise so the first frame is already a developed fire.
   let t = 40, flare = 0, stoke = ctx.fire.stoke, ember = 1;
   const pos = new THREE.Vector3();
+  const frustum = new THREE.Frustum(), viewProj = new THREE.Matrix4();
+  const visible = () => frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse)).intersectsObject(flames.mesh);
 
   function apply(): void {
     const calm = ctx.reducedMotion;
@@ -81,6 +83,10 @@ export function createFire(ctx: Ctx): Fire {
       if (!wicks.length) return;
       candles = makeCandles(wicks, candleTime, candleCalm);
       ctx.roomScene.add(candles);
+    },
+    prepass() {
+      flames.mesh.updateWorldMatrix(true, false);
+      if (visible()) flames.prepass(ctx.renderer, ctx.camera);
     },
     poke() { flare = 1; sparks.poke(t); },
     setQuality(q: QualityTier) { flames.setQuality(q); },

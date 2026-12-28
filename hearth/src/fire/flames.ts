@@ -122,6 +122,7 @@ export class Flames {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = 'fire-flames';
     this.mesh.renderOrder = 10;
+    // Normally a no-op: prepass() already ran for this camera before the main pass began.
     this.mesh.onBeforeRender = (r, _s, cam) => this.prepass(r, cam as THREE.PerspectiveCamera);
     this.depthScene.matrixWorldAutoUpdate = false;
     this.depthCam.matrixAutoUpdate = false;
@@ -171,7 +172,7 @@ export class Flames {
   private inv = new THREE.Matrix4();
 
   /** Logs and grate only, tightly cropped to the fire's screen rectangle; skipped while the camera is still. */
-  private prepass(renderer: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera): void {
+  prepass(renderer: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera): void {
     const u = this.mesh.material.uniforms, world = this.mesh.matrixWorld;
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(world);
     this.inv.copy(world).invert();

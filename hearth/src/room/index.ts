@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Ctx, QualityTier, Room } from '../core/contracts';
+import type { Ctx, Room } from '../core/contracts';
 import { loadBytes } from '../core/assets';
 import { bakedMaterial, FIRE_REST, type BakedParams, type LightmapPair, type RoomUniforms } from './material';
 import { createWindow } from './window';
@@ -23,8 +23,8 @@ const LOOKS: Record<string, Look> = {
   brass: { bare: true, metalness: 1, roughness: 0.27, doubleSided: true },
   iron: { bare: true, metalness: 0.9, roughness: 0.5 },
   tea: { bare: true, roughness: 0.06 },
-  Armchair_01: { fuzz: 0.45, roughBias: -0.05 },
-  potted_plant_02_leaves: { alphaTest: 0.5, doubleSided: true },
+  Armchair_01: { fuzz: 0.25, roughBias: -0.05 },
+  potted_plant_02_leaves: { doubleSided: true },
 };
 
 export function createRoom(ctx: Ctx): Room {
@@ -40,6 +40,8 @@ export function createRoom(ctx: Ctx): Room {
   const materials: THREE.MeshStandardMaterial[] = [];
   const candleWicks: THREE.Vector3[] = [];
   const teaPosition = new THREE.Vector3(1.4, 0.53, 1.0);
+  // Sampler state is fixed at upload, so this follows the tier the room was loaded with.
+  const anisotropy = { low: 2, medium: 4, high: 8, ultra: 8 }[ctx.quality];
   let disposed = false;
   let env: THREE.WebGLRenderTarget | null = null;
   let last = -1;
@@ -58,7 +60,7 @@ export function createRoom(ctx: Ctx): Room {
 
   async function texture(path: string, srgb: boolean, lightmap = false): Promise<THREE.Texture> {
     // Decoding from bytes keeps this working where blob: and fetch() are blocked.
-    const bmp = await createImageBitmap(new Blob([await loadBytes(`room/${path}`)], { type: 'image/webp' }), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const bmp = await createImageBitmap(new Blob([await loadBytes(`room/${path}`)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const t = new THREE.Texture(bmp);
     t.flipY = false;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -67,7 +69,7 @@ export function createRoom(ctx: Ctx): Room {
       t.minFilter = THREE.LinearFilter;
     } else {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+      t.anisotropy = Math.min(anisotropy, ctx.renderer.capabilities.getMaxAnisotropy());
     }
     t.needsUpdate = true;
     // The bitmap is redundant once uploaded.
@@ -162,10 +164,6 @@ export function createRoom(ctx: Ctx): Room {
       fireLight.color.setRGB(1, 0.46, 0.155).multiply(f.color);
       fireLight.intensity = 5 * f.intensity;
     },
-    setQuality(q: QualityTier) {
-      const a = q === 'low' ? 2 : q === 'medium' ? 4 : 8;
-      for (const m of materials) for (const t of [m.map, m.normalMap]) if (t && t.anisotropy !== a) t.anisotropy = a;
-    },
     dispose() {
       disposed = true;
       root.removeFromParent();
@@ -179,7 +177,7 @@ export function createRoom(ctx: Ctx): Room {
 
 /** Thin lamp glass: almost invisible head-on, bright at grazing rims, warmed from inside by the flame. */
 function chimneyGlass(flame: THREE.Vector3): THREE.MeshStandardMaterial {
-  const g = new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide });
+  const g = new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   g.onBeforeCompile = (s) => {
     s.uniforms.uFlame = { value: flame };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')

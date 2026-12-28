@@ -13,7 +13,7 @@ _chart = [0]
 def new_chart(): _chart[0] += 1; return _chart[0]
 
 # metres per texture repeat; textures with grain have it along V
-TILE = dict(stone=1.5, dressed=2.0, brick=1.0, plaster=2.0, oak=1.83, beam=.62, paint=.5, velvet=.284, wool=.267, bark=.5, brass=.3, iron=.3, rug=1)
+TILE = dict(stone=1.5, dressed=2.0, brick=1.0, plaster=2.0, oak=1.83, beam=.95, paint=.5, velvet=.284, wool=.267, bark=.5, brass=.3, iron=.3, rug=1)
 
 def obj(name, me, mat, atlas='A', w=1.0, tint=(1, 1, 1)):
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
@@ -54,7 +54,8 @@ def box_uv(bm, mat, grain=None, off=None, chart=None, chart_axis=None, tile=None
         fu, fv = (0, 2) if a == 1 else (2, 1) if a == 0 else (0, 1)
         for l in f.loops:
             p = B2A @ l.vert.co
-            l[u0].uv = (p[u] / t + off[0], p[v] / t + off[1]); l[u1].uv = (p[fu], p[fv])
+            l[u0].uv = ((p[u] + (.11 * p[v] if mat == 'beam' else 0)) / t + off[0], p[v] / t + off[1]);  # slight slant hides repeats along long timbers
+            l[u1].uv = (p[fu], p[fv])
 
 def mk(name, bm, mat, tint=(1, 1, 1), atlas='A', w=1.0, wn=True):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()

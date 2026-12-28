@@ -112,7 +112,7 @@ export function createPipeline(ctx: Ctx): PostPipeline {
   const mFill = pass(S.BOKEH_FILL, { tMap: u(null), uTexel: u(new THREE.Vector2()), uHeight: u(0), uSpacing: u(0) });
   const mGrade = pass(S.GRADE, {
     tRoom: u(null), tBlur: u(null), tBloom: u(null), tOverlay: u(null), tBlue: u(blue), tGrain: u(grain),
-    uResolution: u(new THREE.Vector2()), uUseBlur: u(0), uUseOverlay: u(0), uRoomHeight: u(0), uFocus: u(0), uExposure: u(1),
+    uResolution: u(new THREE.Vector2()), uUseBlur: u(0), uUseOverlay: u(0), uRoomHeight: u(0), uFocus: u(0), uExposure: u(new THREE.Vector2(1, 1)),
     uBloom: u(0), uDim: u(new THREE.Vector3()), uVignette: u(new THREE.Vector2()), uGrade: u(new THREE.Vector3()), uCA: u(0),
     uGrain: u(new THREE.Vector3()), uNoiseOffset: u(new THREE.Vector4()), uDebug: u(0),
   }, { TONEMAP: 0 });
@@ -295,10 +295,10 @@ export function createPipeline(ctx: Ctx): PostPipeline {
     v.set(w * (1 + 0.12 * k), w * (1 - 0.18 * k), w * (1 - 0.5 * k));
   };
 
-  function render(dt: number): void {
+  function render(dt: number, capped = false): void {
     const now = performance.now();
     const reading = focus >= 0.999;
-    if (governor.tick(now, reveal >= 1 && !document.hidden, reading)) layout();
+    if (governor.tick(now, reveal >= 1 && !document.hidden && !capped, reading)) layout();
     stats.fps = governor.fps;
 
     renderer.getDrawingBufferSize(buf);
@@ -348,7 +348,9 @@ export function createPipeline(ctx: Ctx): PostPipeline {
     g.uRoomHeight.value = set.h;
     g.uFocus.value = f;
     // Fading the light rather than the picture means the embers are the first thing you see.
-    g.uExposure.value = t.exposure * Math.pow(reveal, 2.2);
+    const lit = Math.pow(reveal, 2.2);
+    // The book leaves the shelf under the room's exposure and arrives at 1, where paper values are exact.
+    g.uExposure.value.set(t.exposure * lit, lerp(t.exposure, 1, f) * lit);
     g.uBloom.value = t.bloomStrength * mips.length;
     const dim = lerp(1, t.focusDim, f), warm = t.focusWarmth * f;
     g.uDim.value.set(dim * (1 + warm * 0.35), dim, dim * (1 - warm));

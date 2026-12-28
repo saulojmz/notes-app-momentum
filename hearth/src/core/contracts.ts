@@ -53,6 +53,8 @@ export interface Fire extends System {
   ready: Promise<void>;
   /** Adds small flames at these wicks (safe to call after room is ready). */
   setCandles(wicks: THREE.Vector3[]): void;
+  /** Call once the camera is final for the frame. Doing this inside the main pass would make tile-based GPUs store and reload the whole MSAA target. */
+  prepass(): void;
   /** Burst of sparks + brief flare, e.g. when the user clicks the fire. */
   poke(): void;
   /** Object used for raycast hit testing of the hearth. */
@@ -168,6 +170,8 @@ export interface Reader extends System {
   pointerDown(ndc: THREE.Vector2): boolean;
   pointerMove(ndc: THREE.Vector2): boolean;
   pointerUp(ndc: THREE.Vector2): boolean;
+  /** The gesture turned into something else (pinch, system swipe): let go without turning. */
+  pointerCancel(): void;
   /** Suggested CSS cursor for the current pointer position. */
   cursor: string;
   setBookmarks(pages: number[]): void;
@@ -198,7 +202,8 @@ export interface AudioSystem {
 
 /* ---------- post ---------- */
 export interface Pipeline {
-  render(dt: number): void;
+  /** `capped`: the app is deliberately running below the display rate, so frame pacing says nothing about GPU speed. */
+  render(dt: number, capped?: boolean): void;
   resize(): void;
   setQuality(q: QualityTier): void;
   /** 0 = room sharp; 1 = reading: room blurred + gently dimmed, overlay sharp. */
@@ -250,7 +255,8 @@ export interface UI {
   setView(v: ViewName): void;
   setBooks(books: BookRecord[], persistent: boolean): void;
   /** Label floating by a hovered shelf book. */
-  setHover(book: BookRecord | null, anchor: { x: number; y: number } | null): void;
+  /** `half`: half the book's width on screen, so the label can step aside when there is no room above. */
+  setHover(book: BookRecord | null, anchor: { x: number; y: number; half?: number } | null): void;
   setReader(state: ReaderState, book: BookRecord | null): void;
   setToc(toc: TocEntry[]): void;
   setSettings(s: Settings): void;

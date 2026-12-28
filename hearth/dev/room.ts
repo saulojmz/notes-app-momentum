@@ -5,7 +5,7 @@ import { createFire } from '../src/fire';
 import type { Fire } from '../src/core/contracts';
 
 const VIEWS: Record<string, [number[], number[]]> = {
-  home: [[0.35, 1.38, 4.35], [0.05, 1.12, 0]],
+  home: [[0.3, 1.42, 4.75], [0.02, 1.0, 0]],
   shelf: [[1.35, 1.55, 1.75], [1.35, 1.5, 0.2]],
   hearth: [[-0.55, 0.85, 2.25], [-0.75, 0.68, 0]],
   mantel: [[-0.55, 1.65, 2.0], [-0.7, 1.55, 0]],

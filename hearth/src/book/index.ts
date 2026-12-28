@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BookPose, BookRecord, BookSource, Ctx, QualityTier, Reader, ReaderState } from '../core/contracts';
 import { bookDims } from '../core/dims';
 import { SHELF_LIGHT } from '../shelf/material';
-import { BookCase, caseDims, lightUniforms } from './case';
+import { BookCase, caseDims, lightUniforms, surfaceTexture } from './case';
 import { PageBlock } from './block';
 import { Occlusion, type Occluder } from './occlusion';
 import { PageCache } from './pages';
@@ -32,6 +32,8 @@ interface Book {
 export interface BookReader extends Reader {
   /** Builds the binding and decodes the cover ahead of open(), so even the first frame is complete. */
   prepare(source: BookSource): Promise<void>;
+  /** True while nothing on the page moves, so the app may draw less often. */
+  readonly idle: boolean;
   tune: typeof TUNE;
   debug: {
     /** Holds the opening timeline at 0 (shelf) … 1 (reading); null releases it. */
@@ -43,6 +45,8 @@ export interface BookReader extends Reader {
   };
 }
 
+/** One-page view: taps within this much of the centre line leave the page alone (they bring the controls back). */
+const MIDDLE = 0.32;
 const TOTAL = () => TUNE.openAt + TUNE.openSeconds;
 const easeIO = (t: number) => { const u = sat(t); return u * u * u * (u * (u * 6 - 15) + 10); };
 const hermite = (a: number, va: number, b: number, t: number) => {
@@ -57,7 +61,8 @@ export function createReader(ctx: Ctx): BookReader {
   const occlusion = new Occlusion();
   shared.uOccL.value = occlusion.left; shared.uOccR.value = occlusion.right;
   const aniso = renderer.capabilities.getMaxAnisotropy();
-  void loadPaperTextures(shared, aniso);
+  void loadPaperTextures(shared, aniso, renderer);
+  void surfaceTexture().then(t => renderer.initTexture(t)).catch(() => {});
 
   const rig = new THREE.Group();
   rig.visible = false;
@@ -82,6 +87,8 @@ export function createReader(ctx: Ctx): BookReader {
   let startSpread = 0;
   let zoom = 1, zoomTo = 1, settle = 0;
   const pan = new THREE.Vector2(), panTo = new THREE.Vector2();
+  /** In tall windows the camera frames one page at a time: `side` is the page looked at, `shift` −1…1 how far the view has got. */
+  let single = false, side: 1 | -1 = 1, shift = 0, shiftVel = 0;
   let warmth = 0.45, bookmarks: number[] = [];
   let staticVersion = -1, occDirty = true, wantKey = '';
   let ghostFade = 0, fade = 1, fadeTo = 1;
@@ -112,9 +119,15 @@ export function createReader(ctx: Ctx): BookReader {
   function setPages(s: number) {
     const l = leftPage(s), r = rightPage(s);
     const left = l !== null && book && l < book.source.pageCount ? l : null;
-    if (state.left === left && state.right === r) return;
-    state.left = left; state.right = r; emit();
+    const a = single && side > 0 ? null : left, b = single && side < 0 ? null : r;
+    if (state.left === a && state.right === b) return;
+    state.left = a; state.right = b; emit();
   }
+  /** The first spread has no left-hand page and the last may have no right-hand one. */
+  const fitSide = (s: number, want: 1 | -1): 1 | -1 => (s === 0 ? 1 : rightPage(s) === null ? -1 : want);
+  /** Would going this way only move the eye to the facing page? */
+  const facing = (d: 1 | -1) => single && side !== d && fitSide(target, d) === d;
+  function look(to: 1 | -1) { side = to; if (state.phase === 'reading') setPages(target); }
 
   function fillFace(f: Face, page: number | null, endpaper: boolean) {
     f.marble = endpaper; f.map = null; f.ink = 0;
@@ -248,12 +261,12 @@ export function createReader(ctx: Ctx): BookReader {
       Object.assign(g.mat.uniforms.uSide, { value: i ? 1 : -1 }); g.mat.uniforms.uFly.value = 0;
       g.mesh.visible = true; g.mesh.renderOrder = 5;
     }
-    ghostFade = 1; spread = target = to; setPages(to); sound('turn', 0.4);
+    ghostFade = 1; spread = target = to; shift = single ? side : 0; shiftVel = 0; setPages(to); sound('turn', 0.4);
     staticVersion = -1; occDirty = true;
   }
 
   /* ---------- pointer ---------- */
-  interface Drag { side: 1 | -1; s: number; y: number; ndc: THREE.Vector2; down: THREE.Vector2; at: number; flight: Flight | null; moved: boolean; x: number; py: number }
+  interface Drag { side: 1 | -1; s: number; y: number; ndc: THREE.Vector2; down: THREE.Vector2; at: number; flight: Flight | null; moved: boolean; x: number; py: number; /** One-page view: `shift` when the finger started sliding across the spread. */ slide: number | null }
   let drag: Drag | null = null;
   const hover = new THREE.Vector2(9, 9);
 
@@ -313,16 +326,18 @@ export function createReader(ctx: Ctx): BookReader {
     f.q = pose.q = next;
   }
 
-  function endDrag() {
+  function endDrag(cancelled = false) {
     const d = drag!; drag = null;
     const f = d.flight;
     if (!f) return;
     const go = d.side > 0 ? f.q + f.vel * 0.2 : 1 - f.q - f.vel * 0.2;
-    const commit = go > 0.42;
+    // With one page filling the window the finger runs out of glass before the leaf is half-way over.
+    const swept = single && (d.down.x - d.ndc.x) * d.side > 0.4 && f.vel * d.side > -0.4;
+    const commit = !cancelled && (go > 0.42 || swept);
     const goal = (d.side > 0 ? (commit ? 1 : 0) : commit ? 0 : 1) as 0 | 1;
     send(f, goal, 0.2 + 0.52 * Math.abs(goal - f.q), Math.max(-6, Math.min(6, f.vel)));
     f.landed = !commit;
-    if (commit) { target = d.side > 0 ? f.b : f.a; setPages(target); }
+    if (commit) { target = d.side > 0 ? f.b : f.a; side = fitSide(target, d.side > 0 ? -1 : 1); setPages(target); }
   }
 
   function updatePeek() {
@@ -339,10 +354,12 @@ export function createReader(ctx: Ctx): BookReader {
   }
 
   /* ---------- view ---------- */
+  /** Middle of one page with its board, measured from the gutter. */
+  const pageCentre = () => (book ? (book.d.W + book.d.block * 0.2) / 2 : 0);
   function halfView() { const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distance; return { x: t * camera.aspect, y: t }; }
   function clampPan(p: THREE.Vector2, z: number) {
     if (!book) return;
-    const v = halfView(), X = (book.d.w + book.d.square + book.d.block * 0.2) * z, Y = (book.d.H / 2) * z;
+    const v = halfView(), X = (single ? pageCentre() * 1.03 : book.d.w + book.d.square + book.d.block * 0.2) * z, Y = (book.d.H / 2) * z;
     const mx = Math.max(0, X - v.x * 0.97), my = Math.max(0, Y - v.y * 0.95);
     p.x = Math.max(-mx, Math.min(mx, p.x)); p.y = Math.max(-my, Math.min(my, p.y));
   }
@@ -353,7 +370,15 @@ export function createReader(ctx: Ctx): BookReader {
     camera.matrixWorld.decompose(camP, camQ, v3); camInv.copy(camQ).invert();
     const { W, H, block, crest } = b.d, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const wide = 2 * (W + block * 0.2);
-    distance = Math.max(H / (2 * tan * TUNE.fillHeight), wide / (2 * tan * camera.aspect * TUNE.fillWidth), camera.near * 4);
+    const byHeight = Math.max(H / (2 * tan * TUNE.fillHeight), camera.near * 4), byWidth = wide / (2 * tan * camera.aspect * TUNE.fillWidth);
+    // Only worth it when a page alone comes out clearly larger, i.e. in upright windows.
+    const alone = camera.aspect < 1 && byWidth > 1.25 * Math.max(byHeight, byWidth / 2);
+    if (alone !== single) {
+      single = alone; shiftVel = 0;
+      if (single) side = fitSide(target, state.left !== null ? -1 : 1);
+      if (state.phase === 'reading') { setPages(target); clampPan(panTo, zoomTo); }
+    }
+    distance = Math.max(byHeight, single ? byWidth / 2 : byWidth);
 
     const fly = easeIO(clock / TUNE.flySeconds), opened = easeIO((clock - TUNE.openAt) / TUNE.openSeconds);
     let done = 0;
@@ -363,7 +388,7 @@ export function createReader(ctx: Ctx): BookReader {
 
     // Reading pose, in camera space.
     eul.set(-TUNE.tilt, 0, 0); q1.setFromEuler(eul);
-    v0.set(pan.x, pan.y, -distance);
+    v0.set(pan.x - pageCentre() * shift * zoom, pan.y, -distance);
     if (opened < 1 && fromPose) {
       eul.set(-TUNE.tilt * 0.5, mix(0.34, 0.12, smooth(0.6, 1, clock / TUNE.flySeconds)), 0); q0.setFromEuler(eul);
       const near = Math.max(distance * 1.1, W / (2 * tan * camera.aspect * 0.8));
@@ -531,6 +556,15 @@ export function createReader(ctx: Ctx): BookReader {
     if (Math.abs(zoom - zoomTo) + pan.distanceTo(panTo) > 1e-5) { zoom += (zoomTo - zoom) * zk; pan.lerp(panTo, zk); if (Math.abs(zoom - zoomTo) < 1e-3) zoom = zoomTo; settle = 0; }
     else settle += dt;
 
+    if (drag?.slide == null) {
+      const to = single ? side : 0;
+      if (ctx.reducedMotion) { shift = to; shiftVel = 0; }
+      else if (shift !== to || shiftVel) {
+        const w = 8.5;
+        shiftVel += ((to - shift) * w * w - 2 * w * shiftVel) * dt; shift += shiftVel * dt;
+        if (Math.abs(to - shift) < 1e-3 && Math.abs(shiftVel) < 1e-2) { shift = to; shiftVel = 0; }
+      }
+    }
     launch();
     if (state.phase === 'reading') updatePeek();
     stepFlights(dt);
@@ -567,8 +601,8 @@ export function createReader(ctx: Ctx): BookReader {
     if (drag?.flight) { cursor = 'grabbing'; return; }
     const p = pick(hover);
     if (!p || Math.abs(p.y) > book.d.H / 2 || Math.abs(p.x) > reach()) { cursor = 'default'; return; }
-    const side = p.x > 0 ? 1 : -1;
-    cursor = !canTurn(side) ? 'default' : Math.abs(p.x) > book.d.w * 0.8 ? 'grab' : 'pointer';
+    const side = (single ? hover.x : p.x) > 0 ? 1 : -1;
+    cursor = !(canTurn(side) || facing(side)) || (single && Math.abs(hover.x) < MIDDLE) ? 'default' : Math.abs(p.x) > book.d.w * 0.8 ? 'grab' : 'pointer';
   }
 
   const clonePose = (p: BookPose): BookPose => ({ position: p.position.clone(), quaternion: p.quaternion.clone(), dims: { ...p.dims } });
@@ -576,6 +610,10 @@ export function createReader(ctx: Ctx): BookReader {
   const api: BookReader = {
     tune: TUNE,
     get cursor() { return cursor; },
+    get idle() {
+      return !book || (!flights.length && !drag && heading === 0 && held === null && target === spread && ghostFade === 0 && fade === fadeTo
+        && Math.abs(zoom - zoomTo) + pan.distanceTo(panTo) <= 1e-5 && ctx.time - book.cache.lastBorn > 0.3);
+    },
     state,
     async prepare(source) {
       if (prepared?.source === source) return prepared.art;
@@ -591,6 +629,7 @@ export function createReader(ctx: Ctx): BookReader {
       mount(b);
       fromPose = clonePose(from);
       startSpread = spreadOf(startPage);
+      single = false; shift = shiftVel = 0; side = 1;
       spread = target = 0; clock = 0; heading = 1; held = null;
       played.open = played.close = played.slide = false;
       zoom = zoomTo = 1; pan.set(0, 0); panTo.set(0, 0);
@@ -598,7 +637,7 @@ export function createReader(ctx: Ctx): BookReader {
       if (ctx.reducedMotion) { spread = target = startSpread; clock = TOTAL() - 1e-4; fade = 0; }
       Object.assign(state, { phase: 'flying-in', left: null, right: null, pageCount: source.pageCount, zoom: 1, focus: 0 });
       rig.visible = true;
-      place(); light(); b.cache.setTarget(1200); 
+      place(); side = fitSide(startSpread, startPage & 1 ? 1 : -1); shift = single ? side : 0; place(); light(); b.cache.setTarget(1200); 
       // Fetch the destination first; the pages riffled on the way are only glimpsed.
       b.cache.want([2 * startSpread + 1, 2 * startSpread], [1, 2 * startSpread + 3, 2 * startSpread + 2], []);
       wantKey = `0|0|0|${b.cache.level}|0|false`;
@@ -620,7 +659,13 @@ export function createReader(ctx: Ctx): BookReader {
     },
     next() { if (book && state.phase !== 'closing' && state.phase !== 'flying-out') queue(1); },
     prev() { if (book && state.phase !== 'closing' && state.phase !== 'flying-out') queue(-1); },
-    goTo(page) { if (!book) return; if (state.phase !== 'reading') startSpread = spreadOf(page); else if (!drag) navigate(spreadOf(page)); },
+    goTo(page) {
+      if (!book || heading < 0 || drag) return;
+      const to = spreadOf(page);
+      side = fitSide(to, page & 1 ? 1 : -1);
+      if (state.phase !== 'reading') { startSpread = to; return; }
+      navigate(to); setPages(target);
+    },
     setZoom(z, ndc) {
       if (!book || state.phase !== 'reading') return;
       const next = Math.max(1, Math.min(TUNE.maxZoom, z)), v = halfView();
@@ -642,7 +687,7 @@ export function createReader(ctx: Ctx): BookReader {
       const p = pick(ndc);
       if (!p || Math.abs(p.y) > book.d.H / 2 + 0.004 || Math.abs(p.x) > reach()) return false;
       const side = p.x > 0 ? 1 : -1, { w, h } = book.d;
-      drag = { side, s: Math.max(w * 0.4, Math.min(w, Math.abs(p.x))), y: Math.max(-h / 2, Math.min(h / 2, p.y)), ndc: ndc.clone(), down: ndc.clone(), at: ctx.time, flight: null, moved: false, x: p.x, py: p.y };
+      drag = { side, s: Math.max(w * 0.4, Math.min(w, Math.abs(p.x))), y: Math.max(-h / 2, Math.min(h / 2, p.y)), ndc: ndc.clone(), down: ndc.clone(), at: ctx.time, flight: null, moved: false, x: p.x, py: p.y, slide: null };
       return true;
     },
     pointerMove(ndc) {
@@ -650,7 +695,17 @@ export function createReader(ctx: Ctx): BookReader {
       if (!drag) return false;
       drag.ndc.copy(ndc);
       const mx = (ndc.x - drag.down.x) * camera.aspect, my = ndc.y - drag.down.y;
-      if (!drag.moved && Math.hypot(mx, my) > 0.014) { drag.moved = true; if (!ctx.reducedMotion) startDrag(drag); }
+      if (Math.hypot(mx, my) > 0.014) drag.moved = true;
+      if (!drag.moved || drag.flight) return true;
+      const d = mx < 0 ? 1 : -1, across = Math.abs(mx) > Math.abs(my);
+      if (drag.slide === null && across && facing(d)) drag.slide = shift;
+      if (drag.slide !== null) {
+        shift = Math.max(-1.08, Math.min(1.08, drag.slide - (ndc.x - drag.down.x) * halfView().x / (pageCentre() * zoom))); shiftVel = 0;
+        return true;
+      }
+      // A leaf only lifts when pulled towards the gutter; the other way it is a swipe, settled on release.
+      if (across && d !== drag.side) return true;
+      if (!ctx.reducedMotion) startDrag(drag);
       return true;
     },
     pointerUp(ndc) {
@@ -658,10 +713,17 @@ export function createReader(ctx: Ctx): BookReader {
       const d = drag; d.ndc.copy(ndc);
       if (d.flight) { endDrag(); return true; }
       drag = null;
-      const mx = (ndc.x - d.down.x) * camera.aspect;
-      if (!d.moved) queue(d.side);
-      else if (Math.abs(mx) > 0.12) queue(mx < 0 ? 1 : -1);
+      const mx = (ndc.x - d.down.x) * camera.aspect, way = mx < 0 ? 1 : -1;
+      if (d.slide !== null) {
+        const flick = ctx.time - d.at < 0.3 && Math.abs(ndc.x - d.down.x) > 0.12;
+        if (facing(way) && (flick || Math.abs(shift - d.slide) > 0.5)) look(way);
+      } else if (!d.moved) { if (!single) queue(d.side); else if (Math.abs(ndc.x) >= MIDDLE) queue(ndc.x > 0 ? 1 : -1); }
+      else if (Math.abs(ndc.x - d.down.x) > 0.12) queue(way);
       return true;
+    },
+    pointerCancel() {
+      if (drag?.flight) endDrag(true);
+      drag = null;
     },
     setBookmarks(p) { bookmarks = [...p]; trim.setPages(bookmarks); },
     setPaperWarmth(v) { warmth = sat(v); },
@@ -693,9 +755,13 @@ export function createReader(ctx: Ctx): BookReader {
   };
 
   function queue(d: 1 | -1) {
-    if (state.phase !== 'reading') { startSpread = Math.max(0, Math.min(book!.maxSpread, startSpread + d)); return; }
+    if (state.phase !== 'reading') { startSpread = Math.max(0, Math.min(book!.maxSpread, startSpread + d)); side = fitSide(startSpread, d > 0 ? -1 : 1); return; }
     if (drag?.flight) return;
-    navigate(target + d);
+    const to = target + d, turns = !facing(d);
+    if (turns && (to < 0 || to > book!.maxSpread)) return;
+    if (turns) { side = fitSide(to, d > 0 ? -1 : 1); navigate(to); } else look(d);
+    // Zoomed in, the next page starts at its top.
+    if (zoomTo > 1.01) { panTo.y = -1e3; if (single) panTo.x = 1e3; clampPan(panTo, zoomTo); }
   }
 
   warm();

@@ -33,6 +33,8 @@ def fire():
     cyl((-1.05, .208, .30), (-.45, .208, .30), .010, 6); cyl((-1.05, .208, .05), (-.45, .208, .05), .010, 6)
     for x in (-1.03, -.47):
         cyl((x, .12, .30), (x, .30, .30), .010, 6); cyl((x, .12, .05), (x, .21, .05), .010, 6)
+    # Flames roll forward out of a real firebox; this soft source stands in for that and rakes the stone, mantel and rug.
+    out.append(light('POINT', 'spill', (-.75, .62, .86), FIRE, 1.7, shadow_soft_size=.16))
     return out
 
 def light(kind, name, pos, col, w, **k):

@@ -24,6 +24,9 @@ export class PageCache {
   private gone = false;
   private fullLevel = 1200;
   version = 0;
+  /** When a page last began to fade in, app time. */
+  lastBorn = -1;
+  private moving = false;
 
   constructor(private source: BookSource, private renderer: THREE.WebGLRenderer, private quality: QualityTier) {}
 
@@ -71,7 +74,8 @@ export class PageCache {
   private pump() {
     if (this.gone) return;
     for (const w of this.wants) {
-      if (this.jobs.length >= 2) return;
+      // Drawing a page takes main-thread slices as long as a frame: while paper is in the air, only what is about to be seen.
+      if (this.jobs.length >= (this.moving ? 1 : 2) || (this.moving && w.prio >= 200)) return;
       if (this.satisfied(w)) continue;
       if (this.jobs.some(j => j.page === w.page && j.level === w.level)) continue;
       // The renderer is already producing a full page faster than a thumbnail plus a full page would arrive.
@@ -91,6 +95,9 @@ export class PageCache {
 
   /** Call once per frame. While something is moving only visible pages are uploaded. */
   update(time: number, moving: boolean) {
+    const landed = this.moving && !moving;
+    this.moving = moving;
+    if (landed) this.pump();
     if (!this.ready.length) return;
     const prio = (r: { page: number; level: number }) => this.wants.find(w => w.page === r.page && w.level === r.level)?.prio ?? 1e6;
     this.ready.sort((a, b) => prio(a) - prio(b));
@@ -124,6 +131,7 @@ export class PageCache {
     bmp.close?.();
     const e = this.entries.get(page) ?? { low: null, full: null };
     const born = e.low || e.full ? -1 : time;
+    if (born >= 0) this.lastBorn = time;
     const pt: PageTex = { tex, level, aspect: w / h, used: ++this.tick, bytes, born, w, h };
     if (level === LOW) { this.recycle(e.low); e.low = pt; } else { this.recycle(e.full); e.full = pt; }
     this.entries.set(page, e);

@@ -15,7 +15,7 @@ export const SHELF_LIGHT = {
   lampPosition: new THREE.Vector3(1.35, 2.5, 0.92), shadowFrom: new THREE.Vector3(1.35, 2.68, 1.36), lampTarget: new THREE.Vector3(1.35, 1.66, 0.2),
   lampColor: new THREE.Color(1.0, 0.70, 0.42), lampGain: 5.2,
   ambientWarm: new THREE.Color(0.105, 0.056, 0.028), ambientCool: new THREE.Color(0.012, 0.015, 0.022),
-  envIntensity: 0.6,
+  envIntensity: 0.42,
 };
 
 export const INSTANCE_TEXELS = 10;
@@ -250,7 +250,7 @@ vec4 b0 = bk(0);
         float lift = smoothstep(0.0, 0.0008, vLocal.x - x0);
         base = mix(base, art * mix(0.92, 0.97, mottled), lift) * mix(0.6, 1.0, smoothstep(0.0, 0.0016, abs(vLocal.x - x0)));
         base = mix(base, base * 0.9 + 0.05, worn * 0.8);
-        sDetail.xy *= 0.35; sRough = mix(0.5, 0.42, mottled);
+        sDetail.xy *= 0.35; sRough = mix(0.62, 0.54, mottled);
       }
       sAO *= mix(0.62, 1.0, smoothstep(0.0, 0.0032, abs(vLocal.x - (x0 - ${f(CASE.hingeWidth * 0.6)}))));
     }

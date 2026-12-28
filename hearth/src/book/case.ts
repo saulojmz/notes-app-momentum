@@ -21,7 +21,7 @@ export function caseDims(d: BookDims): CaseDims {
 
 let surface: Promise<THREE.DataArrayTexture> | null = null;
 /** The shelf's scanned cloth and leather, so the binding does not change when the reader takes over. */
-function surfaceTexture(): Promise<THREE.DataArrayTexture> {
+export function surfaceTexture(): Promise<THREE.DataArrayTexture> {
   surface ??= (async () => {
     const img = new Image();
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = assetUrl('shelf/surface.webp'); });

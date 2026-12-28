@@ -64,8 +64,10 @@ vec3 geometryNormal = normal;
 vec3 geometryViewDir = normalize(vViewPosition);
 vec3 geometryClearcoatNormal = vec3(0.0);
 
-vec3 lmF = lmDecode(texture2D(tFire, vLm).rgb);
-vec3 lmA = lmDecode(texture2D(tAmb, vLm).rgb);
+// Half a code value of noise turns 8-bit contour lines on dark plaster into imperceptible grain.
+float ign = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+vec3 lmF = lmDecode(max(texture2D(tFire, vLm).rgb + ign, 0.0));
+vec3 lmA = lmDecode(max(texture2D(tAmb, vLm).rgb - ign, 0.0));
 
 // Fire: scanned relief catches the light because we re-weight the baked irradiance by N.L of the shading normal.
 vec3 toRest = FIRE_REST - vWorld;
@@ -74,7 +76,7 @@ float d2 = dot(toFire, toFire), r2 = dot(toRest, toRest);
 vec3 Lw = toFire * inversesqrt(d2);
 vec3 Lv = (viewMatrix * vec4(Lw, 0.0)).xyz;
 float gl = dot(geomN, Lv), nl = dot(normal, Lv);
-float open = 0.62 * max(dot(inverseTransformDirection(geomN, viewMatrix), toRest * inversesqrt(r2)), 0.0) / (r2 + 0.05);
+float open = 0.9 * max(dot(inverseTransformDirection(geomN, viewMatrix), toRest * inversesqrt(r2)), 0.0) / (r2 + 0.05);
 float vis = clamp(dot(lmF, LUMA) / (open + 0.004) - 0.12, 0.0, 1.0);
 float wrap = mix(0.9, 0.22, vis);
 float relief = clamp((max(nl, 0.0) + wrap) / (max(gl, 0.0) + wrap), 0.25, 2.2);
@@ -93,6 +95,7 @@ vec3 radiance = vec3(0.0);
 vec3 clearcoatRadiance = vec3(0.0);
 
 // Fire glint: a glowing volume, not a point, so aim at the closest part of it and widen the lobe.
+// Its strength comes from the baked irradiance, which carries the shadows and the exposure shoulder with it.
 {
   vec3 R = reflect(-geometryViewDir, normal);
   vec3 F = toFire; vec3 Rw = inverseTransformDirection(R, viewMatrix);
@@ -100,11 +103,10 @@ vec3 clearcoatRadiance = vec3(0.0);
   vec3 P = F + c2r * clamp(0.17 * inversesqrt(max(dot(c2r, c2r), 1e-5)), 0.0, 1.0);
   float pd2 = dot(P, P);
   IncidentLight L; L.visible = true; L.direction = (viewMatrix * vec4(P * inversesqrt(pd2), 0.0)).xyz;
-  float a0 = material.roughness; float a = a0 * a0; float aw = min(1.0, a + 0.17 / (2.0 * sqrt(pd2)));
+  float a = pow2(material.roughness); float aw = min(1.0, a + 0.17 / (2.0 * sqrt(pd2)));
   float energy = (a * a) / (aw * aw);
-  material.roughness = a0;
   float NoL = saturate(dot(normal, L.direction));
-  reflectedLight.directSpecular += NoL * BRDF_GGX(L.direction, geometryViewDir, normal, material) * energy * uFire * vec3(1.0, 0.50, 0.19) * (5.6 / (pd2 + 0.05)) * vis;
+  reflectedLight.directSpecular += NoL * BRDF_GGX(L.direction, geometryViewDir, normal, material) * energy * lmF * uFire * (PI * vis / max(gl, 0.18));
 }
 `;
 

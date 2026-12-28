@@ -3,7 +3,7 @@ export type PostDebug = 'none' | 'ao' | 'bloom' | 'blur' | 'coc' | 'room' | 'ove
 /** Everything here is read every frame, so the art-direction pass can poke it live. */
 export function defaultTunables() {
   return {
-    exposure: 1.0,
+    exposure: 1.3,         // room only; the open page always sits at 1
     /** Fine texture crispness in the room; cannot ring. 0 = off. */
     microContrast: 0.5,
 
@@ -24,7 +24,7 @@ export function defaultTunables() {
 
     /** Full-focus blur disc radius as a fraction of frame height. */
     focusRadius: 0.013,
-    focusDim: 0.86,        // room exposure multiplier when reading
+    focusDim: 0.68,        // on top of exposure, so 0.88 net when reading
     focusWarmth: 0.12,
     focusVignette: 0.45,
     /** How strongly small highlights bloom into discs. */
@@ -41,7 +41,7 @@ export function defaultTunables() {
     contrast: 1.0,
     saturation: 1.0,
     splitTone: 1.0,
-    vignette: 0.34,
+    vignette: 0.28,
     grain: 0.012,
     /** Lateral fringe at the extreme corner, fraction of frame height. */
     chromaticAberration: 0.0003,

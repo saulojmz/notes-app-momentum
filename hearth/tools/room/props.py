@@ -50,25 +50,25 @@ def candle(part, ox, pos, rot, s):
 candle('candleholder_02', 0, (-.10, MY, .585), .35, .86)
 candle('candleholder_01', -.4, (-1.47, MY, .60), .2, .92)
 candle('candleholder_01', -.4, (-1.31, MY, .54), 1.2, .70)
-prop('mantel_clock_01', (-.745, MY, .575), 0, 1.18, tris=9000, keep=lambda n: 'glass' not in n)
+prop('mantel_clock_01', (-.745, MY, .575), 0, 1.18, tris=5000, keep=lambda n: 'glass' not in n)
 prop('fancy_picture_frame_02', (-.75, 1.925, .482), 0, 1.10, tris=9000)
 prop('antique_ceramic_vase_01', (-1.655, MY, .575), .5, .50, tris=3500)
 prop('brass_vase_03', (.185, MY, .57), 0, 1.05, tris=2000)
 
 # side table with lamp, tea and a book
 T = (1.52, 0, .86); TH = .47
-prop('round_wooden_table_01', T, .4, (.40, TH / 1.004, .40), tint=(.8, .8, .8))
+prop('round_wooden_table_01', T, .4, (.40, TH / 1.004, .40), tris=5200, tint=(.8, .8, .8))
 prop('vintage_oil_lamp', (1.66, TH, .74), .7, .70, tris=5000, keep=lambda n: 'flame' not in n and 'glass' not in n); wicks_from('vintage_oil_lamp', (1.66, TH, .74), .7, .70)
 META['lamp'] = list(WICKS[-1])
 prop('vintage_oil_lamp', (1.66, TH, .74), .7, .70, keep=lambda n: 'glass' in n, atlas='G')
-def tea(part, pos, rot, s=1.0): return prop('tea_set_01', pos, rot, s, keep=lambda n: part in n, recentre=True, tris=2600)
+def tea(part, pos, rot, s=1.0): return prop('tea_set_01', pos, rot, s, keep=lambda n: part in n, recentre=True, tris=2000)
 tea('saucer_circular_03', (1.40, TH, 1.00), .3); tea('cup_small_01', (1.4089, TH + .006, .9909), -.8); tea('teapot_01', (1.36, TH, .74), 2.4, 1.0)
 lathe('teasurf', [(0, .0), (.0478, .0)], (1.40, TH + .056, 1.00), 'tea', (.11, .035, .010), n=24)
 META['tea'] = [1.40, TH + .058, 1.00]
 
 # log basket
 BK = (.735, 0, .60); BS = 1.42
-prop('wicker_basket_01', BK, .12, (BS, BS * 1.35, BS), tris=16000)
+prop('wicker_basket_01', BK, .12, (BS, BS * 1.35, BS), tris=11000)
 def outward(o, c, d):
     acc = 0
     for f in o.data.polygons: v = B2A @ f.center - c; v -= d * v.dot(d); acc += (B2A @ f.normal).dot(v) * f.area
@@ -93,8 +93,8 @@ for q in ((( .60, .10, .58), (.12, .03, 1), .36, .052, None, 1), ((.735, .10, .6
           ((.665, .195, .60), (.16, .04, 1), .38, .054, .3, 4), ((.80, .200, .61), (.02, -.03, 1), .38, .056, None, 5), ((.735, .290, .60), (.26, .10, 1), .36, .050, .2, 6)): log(*q)
 
 # plant on a tall stand
-prop('side_table_tall_01', (2.72, 0, .42), .2, (1, .92, 1), tint=(.8, .8, .8)); PS = .62
-prop('potted_plant_02', (2.72, .70, .42), 2.6, PS, tris=11000, keep=lambda n: 'dirt' not in n)
+prop('side_table_tall_01', (2.72, 0, .42), .2, (1, .92, 1), tris=3600, tint=(.8, .8, .8)); PS = .62
+prop('potted_plant_02', (2.72, .70, .42), 2.6, PS, tris=9000, keep=lambda n: 'dirt' not in n)
 prop('fancy_picture_frame_01', (2.76, 1.78, .024), 0, .82)
 
 # books: a stack on the hearth and a pair on the table

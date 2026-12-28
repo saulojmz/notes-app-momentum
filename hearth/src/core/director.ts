@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import type { ViewName } from './contracts';
 
-interface Shot { pos: THREE.Vector3; target: THREE.Vector3; /** Horizontal half-width in metres that must stay visible at the target. */ halfWidth: number; }
+interface Shot {
+  pos: THREE.Vector3; target: THREE.Vector3;
+  /** Half extents in metres that must stay visible at the target; 0 = don't care. */
+  halfWidth: number; halfHeight: number;
+}
+
+const FOV = 38, WIDEST = 54;
 
 const SHOTS: Record<ViewName, Shot> = {
-  home: { pos: new THREE.Vector3(0.30, 1.42, 4.75), target: new THREE.Vector3(0.02, 1.0, 0), halfWidth: 1.75 },
-  shelf: { pos: new THREE.Vector3(1.35, 1.55, 1.95), target: new THREE.Vector3(1.35, 1.5, 0.2), halfWidth: 0.9 },
+  home: { pos: new THREE.Vector3(0.30, 1.42, 4.75), target: new THREE.Vector3(0.02, 1.0, 0), halfWidth: 1.75, halfHeight: 0 },
+  // All four rows, with a strip of cabinet below them for the buttons to sit on.
+  shelf: { pos: new THREE.Vector3(1.35, 1.66, 1.95), target: new THREE.Vector3(1.35, 1.62, 0.3), halfWidth: 0.95, halfHeight: 0.82 },
   // Looks between hearth and bookcase so the fire burns in the margin beside the open book.
-  reading: { pos: new THREE.Vector3(0.6, 1.16, 2.95), target: new THREE.Vector3(0.6, 1.02, 0), halfWidth: 0 },
+  reading: { pos: new THREE.Vector3(0.6, 1.16, 2.95), target: new THREE.Vector3(0.6, 1.02, 0), halfWidth: 0, halfHeight: 0 },
 };
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -18,6 +25,7 @@ export class Director {
   private fromPos = new THREE.Vector3(); private fromTarget = new THREE.Vector3();
   private toPos = new THREE.Vector3(); private toTarget = new THREE.Vector3();
   private pos = new THREE.Vector3(); private target = new THREE.Vector3();
+  private fov = FOV; private fromFov = FOV; private toFov = FOV;
   private t = 1; private duration = 1;
   private pointer = new THREE.Vector2(); private look = new THREE.Vector2();
   private swayScale = 1;
@@ -25,26 +33,28 @@ export class Director {
 
   constructor(private camera: THREE.PerspectiveCamera) { this.cut('home'); }
 
-  private resolve(view: ViewName, pos: THREE.Vector3, target: THREE.Vector3): void {
-    const s = SHOTS[view];
+  /** Frames `view` for the current window and returns the field of view it needs. */
+  private resolve(view: ViewName, pos: THREE.Vector3, target: THREE.Vector3): number {
+    const s = SHOTS[view], { aspect } = this.camera, tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     pos.copy(s.pos); target.copy(s.target);
-    if (!s.halfWidth) return;
-    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const need = s.halfWidth / (tanV * this.camera.aspect);
-    const have = pos.distanceTo(target);
-    if (need > have) {
-      const dir = this.tmpP.copy(pos).sub(target).normalize();
-      // The room is 5.2 m deep, so very narrow windows pan to the subject instead of leaving it.
-      const maxZ = 4.95;
-      const dist = Math.min(need, (maxZ - target.z) / Math.max(dir.z, 0.01));
-      if (view === 'home' && dist < need) { target.x = THREE.MathUtils.lerp(target.x, -0.7, Math.min(1, (need - dist) / 3)); }
-      pos.copy(target).addScaledVector(dir, dist);
+    const have = pos.distanceTo(target), need = Math.max(have, s.halfWidth / (tan * aspect), s.halfHeight / tan);
+    if (need <= have) return FOV;
+    const dir = this.tmpP.copy(pos).sub(target).normalize();
+    // The room is 5.2 m deep: once the camera's back is against the wall, narrow windows get a wider lens.
+    const dist = Math.min(need, (4.95 - target.z) / Math.max(dir.z, 0.01));
+    const lens = Math.min(Math.tan(THREE.MathUtils.degToRad(WIDEST / 2)), tan * need / dist);
+    if (view === 'home') {
+      // Still too narrow for both: keep the whole firebox and let the bookcase run off the right.
+      const half = lens * aspect * dist;
+      target.x = Math.min(target.x, half - 1.36);
     }
+    pos.copy(target).addScaledVector(dir, dist);
+    return THREE.MathUtils.radToDeg(Math.atan(lens)) * 2;
   }
 
   cut(view: ViewName): void {
     this.view = view;
-    this.resolve(view, this.pos, this.target);
+    this.fov = this.toFov = this.resolve(view, this.pos, this.target);
     this.toPos.copy(this.pos); this.toTarget.copy(this.target);
     this.t = 1;
   }
@@ -54,21 +64,21 @@ export class Director {
     this.cut('home');
     this.fromPos.copy(this.toPos).add(this.tmpP.set(0.12, 0.05, 0.5));
     this.fromPos.z = Math.min(this.fromPos.z, 5.0);
-    this.fromTarget.copy(this.toTarget);
+    this.fromTarget.copy(this.toTarget); this.fromFov = this.toFov;
     this.t = 0; this.duration = seconds;
   }
 
   go(view: ViewName, seconds = 1.7): void {
     if (view === this.view && this.t >= 1) return;
     this.view = view;
-    this.fromPos.copy(this.pos); this.fromTarget.copy(this.target);
-    this.resolve(view, this.toPos, this.toTarget);
+    this.fromPos.copy(this.pos); this.fromTarget.copy(this.target); this.fromFov = this.fov;
+    this.toFov = this.resolve(view, this.toPos, this.toTarget);
     this.t = 0; this.duration = Math.max(seconds, 0.001);
   }
 
   refit(): void {
-    this.resolve(this.view, this.toPos, this.toTarget);
-    if (this.t >= 1) { this.pos.copy(this.toPos); this.target.copy(this.toTarget); }
+    this.toFov = this.resolve(this.view, this.toPos, this.toTarget);
+    if (this.t >= 1) { this.pos.copy(this.toPos); this.target.copy(this.toTarget); this.fov = this.toFov; }
   }
 
   setPointer(x: number, y: number): void { this.pointer.set(x, y); }
@@ -79,7 +89,9 @@ export class Director {
       const k = ease(this.t);
       this.pos.lerpVectors(this.fromPos, this.toPos, k);
       this.target.lerpVectors(this.fromTarget, this.toTarget, k);
+      this.fov = this.fromFov + (this.toFov - this.fromFov) * k;
     }
+    if (this.camera.fov !== this.fov) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
     const want = reducedMotion || this.view === 'reading' ? 0 : 1;
     this.swayScale += (want - this.swayScale) * Math.min(1, dt * 2.5);
     this.look.lerp(this.pointer, Math.min(1, dt * 2));

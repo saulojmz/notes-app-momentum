@@ -318,7 +318,7 @@ uniform float uUseBlur;
 uniform float uUseOverlay;
 uniform float uRoomHeight;
 uniform float uFocus;
-uniform float uExposure;
+uniform vec2 uExposure;  // room, overlay
 uniform float uBloom;
 uniform vec3 uDim;       // room multiplier incl. warmth
 uniform vec2 uVignette;  // room, overlay
@@ -430,7 +430,7 @@ void main() {
     }
     c += bicubic(tBloom, vUv).rgb * uBloom;
     float vg = 1.0 / (1.0 + uVignette.x * r2 * (0.55 + 0.45 * r2) * 2.2);
-    c *= uDim * vg * vg * uExposure;
+    c *= uDim * vg * vg * uExposure.x;
     c = toneRoom(max(c, 0.0), uGrade.x);
     float l = luma(c);
     c = max(mix(vec3(l), c, uGrade.y), 0.0);
@@ -443,7 +443,7 @@ void main() {
     disp += g * uGrain.x * smoothstep(0.0, 0.16, e) * (1.0 - 0.72 * smoothstep(0.35, 0.95, e));
   }
   if (ov.a > 0.0) {
-    vec3 c = ov.rgb / max(ov.a, 1e-3) * uExposure;
+    vec3 c = ov.rgb / max(ov.a, 1e-3) * uExposure.y;
     // While the book is still out in the room it is graded like the room, so the hand-off from the shelf is invisible.
     vec3 r = c / (1.0 + uVignette.y * r2);
     r = toneRoom(r, uGrade.x);

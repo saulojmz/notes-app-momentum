@@ -225,12 +225,15 @@ export function edgeMaterial(shared: Shared) {
   });
 }
 
-export async function loadPaperTextures(shared: Shared, aniso: number) {
+/** Uploads right away, behind the loading screen, rather than in the first frame of the first book. */
+export async function loadPaperTextures(shared: Shared, aniso: number, renderer: THREE.WebGLRenderer) {
+  renderer.initTexture(leafTexture());
   const loader = new THREE.TextureLoader();
   await Promise.all((['paper', 'marble'] as const).map(async (n) => {
     try {
       const t = await loader.loadAsync(assetUrl(`book/${n}.webp`));
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
+      renderer.initTexture(t);
       (n === 'paper' ? shared.uPaper : shared.uMarble).value = t;
     } catch (e) { console.warn('[book] texture missing', n, e); }
   }));
