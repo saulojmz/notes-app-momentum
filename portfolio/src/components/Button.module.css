@@ -1,0 +1,12 @@
+.button {
+  position: relative; display: flex; justify-content: center; align-items: center; gap: 8px;
+  width: 100%; padding: 16px 24px 16px 36px; overflow: hidden;
+  /* the border sits on top of the padding box, as in the original */
+  border: 0; border-color: var(--fg-50);
+}
+.button::after { content: ''; position: absolute; inset: 0; border: 1px solid; border-color: inherit; pointer-events: none; }
+.fill { position: absolute; inset: 0; }
+.label { position: relative; white-space: pre; }
+.icon { position: relative; width: 20px; height: 20px; overflow: hidden; }
+.arrow { position: absolute; inset: 0; display: block; }
+.arrow svg { display: block; }

@@ -1,0 +1,2 @@
+.tagline { display: flex; align-items: center; gap: 10px; width: 100%; overflow: hidden; }
+.line { flex: 1 0 0; height: 1px; background: var(--line); }

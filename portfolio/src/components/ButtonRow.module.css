@@ -1,0 +1,9 @@
+.row { display: flex; align-items: center; justify-content: flex-end; width: 100%; }
+.filler { flex: 4 0 0; }
+.button { flex: 2 0 0; min-width: 0; }
+.end { position: relative; flex: 2 0 0; align-self: stretch; }
+@media (max-width: 809.98px) {
+  .filler { display: none; }
+  .button { flex: 3 0 0; }
+  .end { flex: 1 0 0; }
+}

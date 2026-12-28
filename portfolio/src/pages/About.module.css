@@ -1,0 +1,51 @@
+.stats, .hello, .jobs, .stack, .cta { position: relative; width: 100%; max-width: var(--max); }
+
+/* three columns on the page grid: each spans two cells, with an empty cell between */
+.stats, .jobText, .tools { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 12.5%; align-items: start; }
+
+.stats { overflow: hidden; }
+.stat { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.burntOrange, .fadingWhite { display: inline-block; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.burntOrange { background-image: linear-gradient(45deg, rgba(227, 0, 0, 0.25) 0%, rgb(230, 50, 0) 59%, rgb(222, 89, 0) 100%); }
+.fadingWhite { background-image: linear-gradient(225deg, rgb(255, 255, 255) 0%, rgba(255, 255, 255, 0.25) 100%); }
+/* the source is a tall transparent canvas, so this box is mostly empty and the row crops it */
+.longhorn { position: absolute; top: -103px; left: -101px; width: 762px; height: calc(100% + 265px); object-fit: cover; rotate: -15deg; pointer-events: none; }
+
+.hello { display: flex; align-items: flex-end; }
+.portrait { position: relative; flex: 4 0 0; min-width: 0; aspect-ratio: 0.75; border-radius: 4px; overflow: hidden; }
+.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.helloText { display: flex; flex: 3 0 0; flex-direction: column; align-self: stretch; gap: 24px; min-width: 0; margin-left: 12.5%; }
+.intro { display: flex; flex: 1 0 0; flex-direction: column; justify-content: flex-end; }
+.helloEnd { position: relative; height: 36px; }
+
+.jobs, .stack { display: flex; flex-direction: column; gap: 80px; }
+.jobList { display: flex; flex-direction: column; gap: 80px; }
+.job { display: flex; flex-direction: column; gap: 36px; list-style: none; }
+.jobText { min-height: 84px; }
+.years { color: var(--fg); }
+.jobRule { position: relative; height: 36px; }
+.jobRule::before { content: ''; position: absolute; left: 0; right: 36px; bottom: 0; height: 1px; background: var(--line); }
+
+.tools { row-gap: 80px; }
+
+@media (max-width: 1439.98px) {
+  .longhorn { top: -51px; left: -67px; width: 523px; height: calc(100% + 151px); rotate: -10deg; }
+}
+@media (max-width: 1023.98px) {
+  .longhorn { top: -32px; left: -33px; width: 404px; height: calc(100% + 108px); rotate: -11deg; }
+  .jobs, .jobList, .stack { gap: 48px; }
+  .tools { row-gap: 48px; }
+}
+@media (max-width: 809.98px) {
+  .stats, .jobText, .tools { grid-template-columns: 100%; }
+  .stats { row-gap: 36px; white-space: nowrap; }
+  .longhorn { top: -106px; right: -221px; left: auto; width: 539px; height: calc(100% + 113px); rotate: -12deg; }
+  .hello { flex-direction: column-reverse; align-items: stretch; gap: 36px; }
+  .portrait { flex: none; }
+  .helloText { flex: none; gap: 16px; margin-left: 0; }
+  .intro { flex: none; }
+  .job { gap: 24px; }
+  .jobText { row-gap: 24px; padding-bottom: 80px; }
+  .stack { gap: 36px; }
+  .tools { row-gap: 36px; }
+}

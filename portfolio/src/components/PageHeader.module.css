@@ -1,0 +1,7 @@
+.hero, .description { position: relative; display: flex; width: 100%; max-width: var(--max); }
+.hero { z-index: 1; }
+.title { width: calc(100% - 36px); }
+.narrow { width: 87.5%; }
+.description { justify-content: center; overflow: hidden; }
+.statement { width: 75%; }
+@media (max-width: 809.98px) { .statement { width: 100%; } }

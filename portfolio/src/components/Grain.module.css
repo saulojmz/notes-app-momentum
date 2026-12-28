@@ -1,0 +1,2 @@
+.wrap { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.noise { position: absolute; inset: -200%; width: 400%; height: 400%; background: url('/media/grain.png'); }

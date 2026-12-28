@@ -1,0 +1,7 @@
+.code, .action { position: relative; width: 100%; max-width: var(--max); }
+/* one digit per grid quarter; the last quarter is left to the crosshair */
+.code { display: grid; grid-template-columns: repeat(4, 1fr); }
+/* sits 1px past the grid line in the original */
+.code .aim { right: -1px; }
+/* on phones taller than the page, the spare height goes above the digits */
+@media (max-width: 809.98px) { .code { flex-grow: 1; align-content: end; } }

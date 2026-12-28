@@ -1,0 +1,5 @@
+.page {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--section-gap);
+  width: 100%; min-height: 100vh; padding: 92px var(--gutter) 0; background: var(--bg); overflow: clip;
+}
+.main { display: contents; }

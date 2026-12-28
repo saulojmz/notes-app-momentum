@@ -1,0 +1,17 @@
+.card { display: flex; align-items: center; gap: 24px; width: 100%; }
+.tile { position: relative; flex: none; width: 60px; height: 60px; overflow: hidden; }
+.tile::after { content: ''; position: absolute; inset: 0; border: 1px solid; border-color: inherit; pointer-events: none; }
+.fill { position: absolute; inset: 0; background: var(--fg); }
+.icon { position: absolute; inset: 12px; color: var(--fg-50); }
+.card:hover .icon { color: var(--bg); }
+.info { display: flex; flex: 1 0 0; gap: 10px; min-width: 0; height: 60px; }
+.text { display: flex; flex: 1 0 0; flex-direction: column; min-width: 0; }
+/* spins around the center of the crosshair, which sits on the slot's corner; the card drives it, not the crosshair itself */
+.aim { position: relative; flex: none; align-self: flex-end; width: 36px; height: 36px; transform-origin: 100% calc(100% - 0.5px); pointer-events: none; }
+
+@media (min-width: 810px) and (max-width: 1023.98px) {
+  .card { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .tile { width: 40px; height: 40px; }
+  .icon { inset: 10px; }
+  .info { flex: none; width: 100%; }
+}

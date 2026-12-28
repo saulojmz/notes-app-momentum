@@ -1,0 +1,29 @@
+/* The original has no bold cut of Manrope: browsers thicken the 500 weight, which is tighter than a true 700. */
+@font-face {
+  font-family: 'Manrope Medium';
+  src: url('/fonts/manrope-latin.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+/* Every block carries its own space above it. */
+.body { min-width: 0; }
+.h1 { margin-top: 64px; }
+.h2 { margin-top: 33px; }
+.h3 { margin-top: 48px; }
+.paragraph { margin-top: 20px; }
+.image, .video, .list { margin-top: 48px; }
+.body > :first-child { margin-top: 0; }
+
+.body strong { font-family: 'Manrope Medium', 'Manrope', sans-serif; font-weight: 700; }
+.image { max-width: 100%; height: auto; }
+.video { width: 100%; height: auto; }
+
+.list { position: relative; list-style: none; counter-reset: item; }
+.list li { counter-increment: item; padding-left: 2ch; }
+.list li::before { content: counter(item) '.'; position: absolute; left: 0; font-variant-numeric: tabular-nums; }
+.list li:not(:last-child) { padding-bottom: 1lh; }
+
+@media (max-width: 1439.98px) { .h1 { margin-top: 56px; } .h2 { margin-top: 40px; } .h3 { margin-top: 28px; } }
+@media (max-width: 1023.98px) { .h1 { margin-top: 48px; } .h2 { margin-top: 32px; } .h3 { margin-top: 20px; } }
+@media (max-width: 809.98px) { .h1 { margin-top: 40px; } .h2 { margin-top: 24px; } }

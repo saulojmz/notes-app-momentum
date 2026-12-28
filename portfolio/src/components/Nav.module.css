@@ -1,0 +1,22 @@
+.bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 2; padding: 0 var(--gutter);
+  display: flex; flex-direction: column; align-items: center;
+  background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.nav { display: flex; align-items: center; justify-content: center; gap: 36px; width: 100%; max-width: var(--max); padding: 24px 0; overflow: hidden; }
+.top { display: flex; flex: 1 0 0; align-items: center; justify-content: flex-start; }
+.links { display: flex; align-items: center; gap: 48px; height: 28px; }
+.progress { position: relative; width: 100%; max-width: var(--max); height: 1px; background: var(--line); overflow: hidden; }
+.progress > div { position: absolute; top: 0; bottom: 0; right: 0; width: 200%; background: linear-gradient(270deg, var(--fg) 0%, var(--line) 100%); }
+
+.toggle { display: flex; align-items: center; gap: 12px; }
+.burger { position: relative; width: 20px; height: 20px; }
+.burger i { position: absolute; right: 0; width: 16px; height: 2px; }
+.burger i:first-child { top: 5px; }
+.burger i:last-child { bottom: 1px; }
+.menu { display: flex; flex-direction: column; gap: 36px; width: 100%; text-align: right; }
+
+@media (max-width: 809.98px) {
+  .nav { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 80px; padding: 16px 0; }
+  .top { flex: none; justify-content: space-between; width: 100%; }
+}
