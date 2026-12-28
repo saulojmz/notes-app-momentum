@@ -173,7 +173,7 @@ export function createUI(actions: UIActions): HearthUI {
     fullscreen: fullButton(),
     held: () => isOver() || Boolean(openDrawer()),
     onPage: (p) => contents.setPage(p),
-    onFirstRead: () => showHint(coarse.matches ? 'Tap the edge of a page to turn it' : 'Click a page or press the arrow keys to turn it'),
+    onFirstRead: () => showHint(coarse.matches ? 'Tap the edge of a page to turn it' : 'Scroll to zoom, move the mouse to look around, click a page to turn it'),
   });
 
   /* ---------- slips: imports and messages ---------- */
@@ -287,7 +287,7 @@ export function createUI(actions: UIActions): HearthUI {
     over = hits(e.target); stale = false;
     if (moved < 2) return;
     px = e.clientX; py = e.clientY;
-    if (view === 'reading' && e.pointerType !== 'touch') reading.wake();
+    if (view === 'reading' && e.pointerType !== 'touch') reading.stir(e.clientY / innerHeight);
   }, true);
   let downX = 0, downY = 0, downT = 0;
   on('pointerdown', (e) => {

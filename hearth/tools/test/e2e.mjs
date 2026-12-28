@@ -75,7 +75,26 @@ async function desktop(h) {
   const drag = async (a, b) => { await p.mouse.move(w * a, y); await p.mouse.down(); for (let i = 1; i <= 10; i++) { await p.mouse.move(w * (a + (b - a) * i / 10), y); await h.pass(0.05); } await p.mouse.up(); await h.pass(1.4); };
   await drag(0.8, 0.3); await h.pages(2, 3, 'drag turns'); await drag(0.8, 0.77); await h.pages(2, 3, 'short drag falls back');
   await drag(0.4, 0.2); await h.pages(4, 5, 'swipe outward on the left page goes on');
-  await h.rest(); await p.mouse.wheel(0, 120); await h.pass(1.6); await h.pages(6, 7, 'wheel');
+  await h.key('ArrowRight'); await h.pages(6, 7, 'arrow right');
+  // Scroll zooms at the cursor, the bare cursor moves the enlarged page, scrolling right out gives page turning back.
+  const look = () => p.evaluate(() => { const R = __hearth.reader, b = R.debug.stats(); return { zoom: R.state.zoom, y: b.panY, x: b.panX, my: b.limitY, mx: b.limitX }; });
+  const near = (a, b) => Math.abs(a - b) < 1e-3;
+  await h.rest(); await p.mouse.move(w * 0.4, y); for (let i = 0; i < 3; i++) await p.mouse.wheel(0, -120); await h.pass(1);
+  const z = await look(); check(z.zoom > 1.6 && z.zoom < 2.2 && z.x > 0, 'scroll up zooms in on the page under the cursor', z);
+  await p.mouse.move(w * 0.45, H * 0.95, { steps: 12 }); await h.pass(0.8); const foot = await look();
+  check(foot.y > z.y && near(foot.y, foot.my), 'cursor down reaches the foot of the page', foot);
+  await p.mouse.move(w * 0.4, H * 0.05, { steps: 12 }); await h.pass(0.8); const head = await look(); check(near(head.y, -head.my), 'cursor up reaches the head', head);
+  check(near(foot.x, z.x) && near(head.x, z.x), 'reading down never slides the lines sideways', [z.x, foot.x, head.x]);
+  await p.mouse.move(w * 0.9, y, { steps: 12 }); await h.pass(0.8); const right = await look(); check(near(right.x, -z.x), 'cursor to the far side shows the other page', right);
+  await p.mouse.move(w * 0.1, y, { steps: 12 }); await h.pass(0.8); check(near((await look()).x, z.x), 'and back');
+  for (let i = 0; i < 3; i++) await p.mouse.wheel(0, -120); await h.pass(1); await p.mouse.move(w * 0.96, y, { steps: 12 }); await h.pass(0.8);
+  const close = await look(); check(near(close.x, -close.mx), 'very close, the cursor reaches the outer edge', close);
+  await p.mouse.move(w * 0.5, y, { steps: 6 }); await p.waitForTimeout(100);
+  await h.pages(6, 7, 'looking around never turns a page');
+  for (let i = 0; i < 12; i++) await p.mouse.wheel(0, 120); await h.pass(1.2);
+  check((await look()).zoom === 1, 'scroll down zooms right out'); await h.pages(6, 7, 'zooming out never turns a page');
+  await p.mouse.click(w * 0.68, y); await h.pass(1.6); await h.pages(8, 9, 'click turns after zooming out');
+  await h.key('ArrowLeft'); await h.pages(6, 7, 'back again');
   await h.key('ArrowLeft'); await h.pages(4, 5, 'arrow left'); await h.key('Space'); await h.pages(6, 7, 'space');
   await h.key('End', 3); await h.pages(136, null, 'End'); await h.key('Home', 3); await h.pages(null, 1, 'Home');
   await h.key('+', 0.6); check(await p.evaluate(() => __hearth.reader.state.zoom) > 1.2, 'zoom in'); await h.key('0', 0.6); check(await p.evaluate(() => __hearth.reader.state.zoom) === 1, 'zoom reset');

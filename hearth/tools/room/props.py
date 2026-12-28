@@ -44,7 +44,7 @@ noflame = lambda part: (lambda n: part in n)
 MY = 1.361
 def candle(part, ox, pos, rot, s):
     M = Matrix.Rotation(rot, 4, 'Z'); off = M @ Vector((ox * s, 0, 0)); p = (pos[0] - off.x, pos[1], pos[2] + off.y)
-    os_ = prop('brass_candleholders', p, rot, s, keep=lambda n: part in n, tris=5200); wicks_from('brass_candleholders', p, rot, s, part)
+    os_ = prop('brass_candleholders', p, rot, s, keep=lambda n: part in n, tris=5200, tints=dict.fromkeys(('brass_candleholders_01', 'brass_candleholders_02'), (1.6, 1.65, 1.35))); wicks_from('brass_candleholders', p, rot, s, part)
     for o in os_:
         if 'flame' in o['mat']: PARTS.remove(o); bpy.data.objects.remove(o, do_unlink=True)
 candle('candleholder_02', 0, (-.10, MY, .585), .35, .86)
@@ -53,7 +53,7 @@ candle('candleholder_01', -.4, (-1.31, MY, .54), 1.2, .70)
 prop('mantel_clock_01', (-.745, MY, .575), 0, 1.18, tris=5000, keep=lambda n: 'glass' not in n)
 prop('fancy_picture_frame_02', (-.75, 1.925, .482), 0, 1.10, tris=9000)
 prop('antique_ceramic_vase_01', (-1.655, MY, .575), .5, .50, tris=3500)
-prop('brass_vase_03', (.185, MY, .57), 0, 1.05, tris=2000)
+prop('brass_vase_03', (.185, MY, .57), 0, 1.05, tris=2000, tint=(.85, 1.05, .8))
 
 # side table with lamp, tea and a book
 T = (1.52, 0, .86); TH = .47

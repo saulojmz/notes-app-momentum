@@ -45,7 +45,7 @@ PROPS = {
   'tea_set_01': dict(m='tea_set_01', size=1024),
   'round_wooden_table_01': dict(m='round_wooden_table_01', size=1024, sat=.72, mean=.075, contrast=1.1),
   'side_table_tall_01': dict(m='side_table_tall_01', size=512),
-  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024, metal=.72, mean=.34, tint=(1.0, .80, .48), sat=.6),
+  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024, metal=.72, mean=.36, tint=(1.0, .82, .36), sat=.6),
   'fancy_picture_frame_01': dict(m='fancy_picture_frame_01', size=512),
   'fancy_picture_frame_01_canvas': dict(m='fancy_picture_frame_01', size=1024),
   'fancy_picture_frame_02_canvas': dict(m='fancy_picture_frame_02', size=512),

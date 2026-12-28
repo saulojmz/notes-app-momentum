@@ -11,6 +11,8 @@ export interface ReadingChrome {
   topRight: HTMLElement;
   /** Show the controls and restart the stillness timer. */
   wake(): void;
+  /** The mouse moved at `y` (0 top, 1 bottom): brings the controls back, unless that would cover an enlarged page being read. */
+  stir(y: number): void;
   hush(): void;
   setActive(on: boolean): void;
   setReader(s: ReaderState, book: BookRecord | null): void;
@@ -28,7 +30,7 @@ export function createReadingChrome(actions: UIActions, opts: {
   held(): boolean; onFirstRead(): void; onPage(page: number): void;
 }): ReadingChrome {
   let active = false, reading = false, awake = false, scrubbing = false;
-  let timer = 0;
+  let timer = 0, stirTimer = 0, stirred = false;
   let left: number | null = null, right: number | null = null, last = 1, zoom = 1, page = 0;
   let marks: number[] = [], toc: TocEntry[] = [], marksKey = '';
 
@@ -71,7 +73,7 @@ export function createReadingChrome(actions: UIActions, opts: {
   const apply = () => {
     const show = active && reading && awake;
     node.classList.toggle('is-awake', show);
-    document.documentElement.classList.toggle('hearth-still', active && reading && !awake);
+    document.documentElement.classList.toggle('hearth-still', active && reading && !awake && !stirred);
   };
   const arm = () => {
     clearTimeout(timer);
@@ -153,6 +155,12 @@ export function createReadingChrome(actions: UIActions, opts: {
 
   let was = '';
   return {
+    stir(y: number) {
+      if (zoom <= 1.01 || y < 0.09 || y > 0.91 || opts.held()) { wake(); return; }
+      clearTimeout(stirTimer);
+      stirTimer = window.setTimeout(() => { stirred = false; apply(); }, STILL_MS);
+      if (!stirred) { stirred = true; apply(); }
+    },
     setLargeText(on: boolean) { largeText.setAttribute('aria-pressed', String(on)); },
     node, topRight, wake, hush, zoomBy, toggleBookmark, editPage,
     get page() { return page; },
@@ -170,6 +178,7 @@ export function createReadingChrome(actions: UIActions, opts: {
         setPageUi();
       }
       if (zoomed || !zoomReset.dataset.set) {
+        if (zoom <= 1.01 && s.zoom > 1.01 && !held()) hush();
         zoom = s.zoom; zoomReset.dataset.set = '1';
         setText(zoomReset, `${Math.round(zoom * 100)}%`);
         zoomOut.disabled = zoom <= ZOOMS[0] + 0.01; zoomIn.disabled = zoom >= ZOOMS[ZOOMS.length - 1] - 0.01;

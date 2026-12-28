@@ -167,6 +167,11 @@ export interface Reader extends System {
   setZoom(z: number, ndc?: THREE.Vector2): void;
   /** Returns false when the page was already at that end and did not scroll. */
   pan(dxPx: number, dyPx: number): boolean;
+  /**
+   * Moves an enlarged page with the bare cursor. The remaining page is spread over the remaining distance to the window
+   * edge, so every edge stays reachable and nothing jumps after a zoom, a page turn or a keyboard scroll.
+   */
+  glide(from: THREE.Vector2, to: THREE.Vector2): void;
   /** One page at a time, scaled up for comfortable reading; remembered for the next book. */
   setLargeText(on: boolean): void;
   /** Pointer events in NDC; return true when the reader consumed it (e.g. dragging a page corner). */

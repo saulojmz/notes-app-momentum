@@ -85,7 +85,7 @@ export function createReader(ctx: Ctx): BookReader {
   let fromPose: BookPose | null = null;
   let done: (() => void) | null = null;
   let startSpread = 0;
-  let zoom = 1, zoomTo = 1, settle = 0;
+  let zoom = 1, zoomTo = 1, settle = 0, zoomSettle = 0;
   /** Large text: one page at a time, scaled to a comfortable measure and scrolled. `wantLarge` is the preference, `large` whether it is in force. */
   let wantLarge = false, large = false;
   const pan = new THREE.Vector2(), panTo = new THREE.Vector2();
@@ -359,10 +359,19 @@ export function createReader(ctx: Ctx): BookReader {
   /** Middle of one page with its board, measured from the gutter. */
   const pageCentre = () => (book ? (book.d.W + book.d.block * 0.2) / 2 : 0);
   function halfView() { const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distance; return { x: t * camera.aspect, y: t }; }
-  function clampPan(p: THREE.Vector2, z: number) {
-    if (!book) return;
+  /** The page an enlarged spread is lined up on, and how far the cursor has pushed towards the other one. */
+  let lens: 1 | -1 = -1, push = 0;
+  /** While one page still fits across the window whole lines stay in view, so the eye never needs sideways scrolling. */
+  const fits = (z: number) => !!book && book.d.w * z <= 2 * halfView().x * 0.97;
+  const align = (z: number) => { panTo.x = single ? 0 : -lens * pageCentre() * z; };
+  const limit = new THREE.Vector2();
+  function panLimit(z: number) {
+    if (!book) return limit.set(0, 0);
     const v = halfView(), X = (single ? pageCentre() * 1.03 : book.d.w + book.d.square + book.d.block * 0.2) * z, Y = (book.d.H / 2) * z;
-    const mx = Math.max(0, X - v.x * 0.97), my = Math.max(0, Y - v.y * 0.95);
+    return limit.set(Math.max(0, X - v.x * 0.97), Math.max(0, Y - v.y * 0.95));
+  }
+  function clampPan(p: THREE.Vector2, z: number) {
+    const { x: mx, y: my } = panLimit(z);
     p.x = Math.max(-mx, Math.min(mx, p.x)); p.y = Math.max(-my, Math.min(my, p.y));
   }
 
@@ -557,6 +566,8 @@ export function createReader(ctx: Ctx): BookReader {
     const zk = 1 - Math.exp(-dt * 14);
     if (Math.abs(zoom - zoomTo) + pan.distanceTo(panTo) > 1e-5) { zoom += (zoomTo - zoom) * zk; pan.lerp(panTo, zk); if (Math.abs(zoom - zoomTo) < 1e-3) zoom = zoomTo; settle = 0; }
     else settle += dt;
+    // Sharpness follows the zoom alone: a page gliding under the cursor must already be crisp.
+    zoomSettle = Math.abs(zoom - zoomTo) > zoomTo * 0.02 ? 0 : zoomSettle + dt;
 
     if (drag?.slide == null) {
       const to = single ? side : 0;
@@ -572,7 +583,7 @@ export function createReader(ctx: Ctx): BookReader {
     stepFlights(dt);
     place();
     light();
-    if (settle > 0.14 || wantKey === '') {
+    if ((settle > 0.14 || zoomSettle > 0.1) || wantKey === '') {
       const px = (book.d.h * zoomTo / distance) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * ctx.viewport.height * ctx.viewport.dpr;
       book.cache.setTarget(px);
     }
@@ -599,7 +610,7 @@ export function createReader(ctx: Ctx): BookReader {
 
   function updateCursor() {
     if (!book || state.phase !== 'reading') { cursor = 'default'; return; }
-    if (zoomTo > 1.01) { cursor = 'grab'; return; }
+    if (zoomTo > 1.01) { cursor = 'default'; return; }
     if (drag?.flight) { cursor = 'grabbing'; return; }
     const p = pick(hover);
     if (!p || Math.abs(p.y) > book.d.H / 2 || Math.abs(p.x) > reach()) { cursor = 'default'; return; }
@@ -674,6 +685,8 @@ export function createReader(ctx: Ctx): BookReader {
       if (next <= 1.01 && large) { enlarge(false); return; }
       const cx = ndc ? ndc.x * v.x : 0, cy = ndc ? ndc.y * v.y : 0, r = next / zoomTo;
       panTo.set(cx - (cx - panTo.x) * r, cy - (cy - panTo.y) * r);
+      if (zoomTo <= 1.01) { lens = ndc && ndc.x > 0 ? 1 : -1; push = 0; }
+      if (next > 1.01 && fits(next)) align(next);
       zoomTo = next; clampPan(panTo, next);
       if (next > 1.01) for (const f of flights) if (f.mode === 'peek') send(f, f.goal, 0.2);
       if (Math.abs(state.zoom - next) > 1e-4) { state.zoom = next; emit(); }
@@ -685,6 +698,19 @@ export function createReader(ctx: Ctx): BookReader {
       panTo.x += (dx / ctx.viewport.width) * 2 * v.x; panTo.y -= (dy / ctx.viewport.height) * 2 * v.y;
       clampPan(panTo, zoomTo);
       return Math.abs(panTo.y - was) > 1e-6;
+    },
+    glide(from, to) {
+      if (!book || state.phase !== 'reading' || zoomTo <= 1.01) return;
+      const m = panLimit(zoomTo), EDGE = 0.8;
+      const part = (moved: number, left: number) => (left <= 0 ? 1 : Math.min(1, moved / left));
+      const dx = to.x - from.x, dy = to.y - from.y;
+      if (dy < 0) panTo.y += (m.y - panTo.y) * part(-dy, from.y + EDGE); else if (dy > 0) panTo.y -= (panTo.y + m.y) * part(dy, EDGE - from.y);
+      if (fits(zoomTo)) {
+        // A deliberate move to the far side looks at the other page; drifting sideways while reading down does not.
+        push = Math.abs(to.x) < 0.5 || push * dx < 0 ? 0 : push + dx;
+        if (!single && Math.abs(push) > 0.14 && push * to.x > 0) { lens = push > 0 ? 1 : -1; push = 0; align(zoomTo); }
+      } else if (dx > 0) panTo.x -= (panTo.x + m.x) * part(dx, EDGE - from.x); else if (dx < 0) panTo.x += (m.x - panTo.x) * part(-dx, from.x + EDGE);
+      clampPan(panTo, zoomTo);
     },
     setLargeText(on) {
       wantLarge = on;
@@ -759,7 +785,7 @@ export function createReader(ctx: Ctx): BookReader {
         if (corner) { f.sheet.pose.curlAmount = 0.92; f.sheet.pose.phi = corner * 0.5; f.sheet.pose.twist = corner * 0.34; }
         else { f.sheet.pose.phi = 0.06; f.sheet.pose.twist = 0.08; f.sheet.pose.curlAmount = 0.5; }
       },
-      stats: () => ({ ...book?.cache.stats, spread, target, flights: flights.map(f => +f.q.toFixed(3)), clock, distance, zoom, free: free.length }),
+      stats: () => ({ ...book?.cache.stats, spread, target, flights: flights.map(f => +f.q.toFixed(3)), clock, distance, zoom, panX: panTo.x, panY: panTo.y, limitX: panLimit(zoomTo).x, limitY: panLimit(zoomTo).y, free: free.length }),
     },
   };
 
@@ -781,7 +807,7 @@ export function createReader(ctx: Ctx): BookReader {
     if (turns && (to < 0 || to > book!.maxSpread)) return;
     if (turns) { side = fitSide(to, d > 0 ? -1 : 1); navigate(to); } else look(d);
     // Zoomed in, the next page starts at its top.
-    if (zoomTo > 1.01) { panTo.y = -1e3; if (single) panTo.x = 1e3; clampPan(panTo, zoomTo); }
+    if (zoomTo > 1.01) { panTo.y = -1e3; lens = d > 0 ? -1 : 1; push = 0; if (fits(zoomTo)) align(zoomTo); else panTo.x = d > 0 ? 1e3 : -1e3; clampPan(panTo, zoomTo); }
   }
 
   warm();

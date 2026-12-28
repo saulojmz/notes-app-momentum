@@ -7,7 +7,7 @@ WICKS, META = [], {}
 sm = lambda a, b_, x: (lambda t: t * t * (3 - 2 * t))(max(0, min(1, (x - a) / (b_ - a))))
 
 # palette: linear tints, multiplied onto the tiles
-GREEN = (.047, .128, .100); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.27, .155, .085); BRASS = (.88, .67, .34); IRON = (.05, .047, .045)
+GREEN = (.052, .120, .080); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.27, .155, .085); BRASS = (.88, .67, .34); IRON = (.05, .047, .045)
 def vary(c, a=.12): k = 1 + rng.uniform(-a, a); return tuple(x * k for x in c)
 
 # ---------- shell ----------

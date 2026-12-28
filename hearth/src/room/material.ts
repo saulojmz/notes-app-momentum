@@ -40,6 +40,8 @@ uniform float uEnvScale;
 uniform float uRoughBias;
 uniform float uFuzz;
 uniform float uSpec;
+// Candles left, candles right, oil lamp, picture light: position and baked strength (irradiance/pi at 1 m).
+const vec4 KEYS[4] = vec4[4](vec4(-1.39, 1.70, 0.57, 0.0128), vec4(-0.10, 1.72, 0.585, 0.0193), vec4(1.66, 0.83, 0.74, 0.065), vec4(1.35, 2.36, 0.56, 0.6));
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 FIRE_REST = vec3(${FIRE_REST.toArray().map((v) => v.toFixed(3)).join(', ')});
 // Lightmaps are log2(300x+1)/log2(3601).
@@ -88,9 +90,25 @@ float relief = clamp((max(nl, 0.0) + wrap) / (max(gl, 0.0) + wrap), 0.25, 2.2);
 float sway = mix(1.0, clamp((r2 + 0.03) / (d2 + 0.03), 0.7, 1.4), vis);
 vec3 fireE = lmF * uFire * relief * sway;
 
-// Everything else has no single direction; lean on a high frontal key so texture relief never dies in shadow.
-vec3 keyV = (viewMatrix * vec4(0.18, 0.62, 0.76, 0.0)).xyz;
-float reliefA = clamp((dot(normal, keyV) + 1.15) / (dot(geomN, keyV) + 1.15), 0.4, 1.7);
+// Ambient: same re-weighting against the four practical lamps, capped by what the bake says actually arrives.
+// The remainder is bounce with no single direction, so it leans on a high frontal key.
+float keyG = 0.0, keyN = 0.0;
+vec3 keyL = vec3(0.0);
+vec3 Ng = inverseTransformDirection(geomN, viewMatrix), Nw = inverseTransformDirection(normal, viewMatrix);
+for (int i = 0; i < 4; i++) {
+  vec3 k = KEYS[i].xyz - vWorld;
+  float k2 = dot(k, k) + 0.002;
+  k *= inversesqrt(k2);
+  float w = KEYS[i].w / k2 * (i == 3 ? max(dot(k, vec3(0.0, 0.958, 0.287)), 0.0) : 1.0);
+  keyG += w * max(dot(Ng, k), 0.0);
+  float wn = w * max(dot(Nw, k) * 0.92 + 0.08, 0.0);
+  keyN += wn;
+  keyL += wn * k;
+}
+float lumA = dot(lmA, LUMA);
+float share = 0.88 * min(keyG, lumA) / (lumA + 1e-4);
+float side = clamp((dot(Nw, vec3(0.18, 0.62, 0.76)) + 1.15) / (dot(Ng, vec3(0.18, 0.62, 0.76)) + 1.15), 0.4, 1.7);
+float reliefA = mix(side, clamp(keyN / (keyG + 1e-4), 0.12, 2.6), share);
 vec3 ambE = lmA * reliefA;
 vec3 bakedE = fireE + ambE;
 
@@ -111,7 +129,11 @@ vec3 clearcoatRadiance = vec3(0.0);
   float a = pow2(material.roughness); float aw = min(1.0, a + 0.17 / (2.0 * sqrt(pd2)));
   float energy = (a * a) / (aw * aw);
   float NoL = saturate(dot(normal, L.direction));
-  reflectedLight.directSpecular += NoL * BRDF_GGX(L.direction, geometryViewDir, normal, material) * energy * lmF * uFire * (PI * vis / max(gl, 0.18));
+  reflectedLight.directSpecular += NoL * BRDF_GGX(L.direction, geometryViewDir, normal, material) * energy * lmF * uFire * (PI * vis * smoothstep(0.0, 0.3, gl) / max(gl, 0.18));
+  if (share > 0.01) {
+    vec3 K = normalize((viewMatrix * vec4(keyL, 0.0)).xyz);
+    reflectedLight.directSpecular += saturate(dot(normal, K)) * BRDF_GGX(K, geometryViewDir, normal, material) * lmA * (0.7 * PI * share / max(dot(geomN, K), 0.2));
+  }
 }
 `;
 

@@ -10,18 +10,19 @@ interface Meta { wicks: number[][]; lamp: number[]; tea: number[]; props: Record
 
 type Look = Omit<BakedParams, 'lm' | 'map' | 'nr' | 'metalMap'> & { bare?: boolean; tex?: string };
 const LOOKS: Record<string, Look> = {
-  stone: { normalScale: 0.85, spec: 0.6 },
+  stone: { normalScale: 1.15, spec: 0.7 },
   dressed: { normalScale: 0.9, roughness: 0.95, spec: 0.6 },
   brick: { normalScale: 0.9, spec: 0.22 },
   plaster: { normalScale: 0.7, spec: 0.6 },
   oak: { roughness: 0.82, normalScale: 0.7 },
   beam: { normalScale: 0.9 },
-  paint: { roughness: 0.75, normalScale: 0.35 },
+  paint: { roughness: 0.8, normalScale: 0.35, spec: 0.55 },
   velvet: { fuzz: 0.6, spec: 0.5, doubleSided: true },
   wool: { fuzz: 0.25, spec: 0.4, doubleSided: true },
   rug: { fuzz: 0.12, normalScale: 0.8, spec: 0.4 },
   brass: { bare: true, metalness: 1, roughness: 0.27, doubleSided: true },
   iron: { bare: true, metalness: 0.9, roughness: 0.5 },
+  fancy_picture_frame_02: { roughness: 0.72 },
   tea: { bare: true, roughness: 0.06 },
   Armchair_01: { fuzz: 0.15, roughBias: -0.05 },
   potted_plant_02_leaves: { doubleSided: true },

@@ -307,6 +307,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (pointers.size > 1) return;
     down = { x: e.clientX, y: e.clientY, id: e.pointerId, consumed: view === 'reading' && reader.pointerDown(ndc), moved: false };
   });
+  let lastMouse: THREE.Vector2 | null = null;
   canvas.addEventListener('pointermove', e => {
     if (!entered) return;
     const prev = pointers.get(e.pointerId);
@@ -323,7 +324,8 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
     if (view !== 'reading') return;
     if (down?.consumed || !down) reader.pointerMove(ndc);
-    else if (prev && reader.state.zoom > 1.01) reader.pan(e.clientX - prev.x, e.clientY - prev.y);
+    else if (e.pointerType !== 'mouse' && prev && reader.state.zoom > 1.01) reader.pan(e.clientX - prev.x, e.clientY - prev.y);
+    if (e.pointerType === 'mouse') { if (lastMouse) reader.glide(lastMouse, ndc); (lastMouse ??= new THREE.Vector2()).copy(ndc); }
   });
   const release = (e: PointerEvent, cancelled: boolean) => {
     pointers.delete(e.pointerId);
@@ -339,6 +341,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   };
   canvas.addEventListener('pointerup', e => release(e, false));
   canvas.addEventListener('pointercancel', e => release(e, true));
+  document.documentElement.addEventListener('pointerleave', () => { lastMouse = null; });
   canvas.addEventListener('pointerleave', () => { if (!down) { inside = false; reader.pointerMove(OFF); } });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -374,12 +377,16 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     if (view === 'reading') {
       toNdc(e);
-      if (e.ctrlKey || e.metaKey) { reader.setZoom(reader.state.zoom * Math.exp(-dy * 0.01), ndc); return; }
-      if (reader.state.zoom > 1.01) {
-        if (reader.pan(-dx, -dy)) { wheelAcc = 0; wheelLock = performance.now() + 220; return; }
-        // At the foot of an enlarged page a fresh, deliberate scroll turns it.
-        if (!settings.largeText || Math.abs(dx) > Math.abs(dy)) return;
+      const sideways = Math.abs(dx) > Math.abs(dy), pinching = e.ctrlKey || e.metaKey;
+      if (!sideways || pinching) {
+        // A mouse notch is about 100 units; browsers report a trackpad pinch as ctrl+wheel in much smaller ones.
+        const was = reader.state.zoom, z = was * Math.exp(-Math.max(-240, Math.min(240, dy)) * (pinching ? 0.01 : 0.0018));
+        reader.setZoom(z < was && z < 1.04 ? 1 : z, ndc);
+        if (settings.largeText && reader.state.zoom <= 1.01) actions.setting('largeText', false);
+        return;
       }
+      // A sideways trackpad swipe still turns the page, once the whole book is in view.
+      if (reader.state.zoom > 1.01) return;
     }
     // Trackpads emit long inertial tails; one gesture should turn one page.
     const now = performance.now();
