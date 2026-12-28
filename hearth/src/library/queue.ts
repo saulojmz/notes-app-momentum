@@ -8,6 +8,7 @@ interface Job { batch: number; seq: number; run: () => Promise<void>; drop: () =
  */
 export class RenderQueue {
   private jobs: Job[] = [];
+  private busy = new Set<Job>();
   private active = 0;
   private batch = 0;
   private seq = 0;
@@ -24,7 +25,7 @@ export class RenderQueue {
       const quit = () => { const i = this.jobs.indexOf(job); if (i >= 0) this.jobs.splice(i, 1); reject(abortError()); };
       const job: Job = {
         batch: this.batch, seq: this.seq++, drop: quit,
-        run: () => { signal?.removeEventListener('abort', quit); return work().then(resolve, reject); },
+        run: () => work().then(resolve, reject).finally(() => signal?.removeEventListener('abort', quit)),
       };
       signal?.addEventListener('abort', quit, { once: true });
       this.jobs.push(job);
@@ -37,10 +38,11 @@ export class RenderQueue {
       let k = 0;
       this.jobs.forEach((j, i) => { const b = this.jobs[k]; if (j.batch > b.batch || (j.batch === b.batch && j.seq < b.seq)) k = i; });
       const [job] = this.jobs.splice(k, 1);
-      this.active++;
-      void job.run().finally(() => { this.active--; if (!this.active && !this.jobs.length) this.idle?.(); this.pump(); });
+      this.active++; this.busy.add(job);
+      void job.run().finally(() => { this.active--; this.busy.delete(job); if (!this.active && !this.jobs.length) this.idle?.(); this.pump(); });
     }
   }
 
-  close() { this.closed = true; for (const j of [...this.jobs]) j.drop(); }
+  /** Also lets go of work in progress: a closed document never answers what it was still being asked. */
+  close() { this.closed = true; for (const j of [...this.jobs, ...this.busy]) j.drop(); }
 }

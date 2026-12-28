@@ -61,14 +61,14 @@ export class PageBlock {
       for (let i = 0; i <= NS; i++) {
         const q = Math.pow(i / NS, 1.7), s = q * w;
         const x = e.a + (rest.sample(rest.x, s, w) / topX) * (e.b - e.a);
-        const z = mix(rest.sample(rest.z, s, w), -t, f);
+        const z = mix(rest.sample(rest.z, s, w) - 0.00012, -t, f);
         for (let c = 0; c < 2; c++) {
           const k = c * cap + i * (NF + 1) + j;
           put(k, x, (c ? 1 : -1) * h / 2, z); L[k * 2] = f * t; L[k * 2 + 1] = s;
         }
       }
     }
-    const zTop = rest.z[M];
+    const zTop = rest.z[M] - 0.00012;
     for (let j = 0; j <= NF; j++) {
       const f = j / NF; ends(f, j, e); const x = e.b, z = mix(zTop, -t, f);
       ends(Math.min(1, f + 0.08), Math.min(NF, j + 1), e); const x1 = e.b; ends(Math.max(0, f - 0.08), Math.max(0, j - 1), e);

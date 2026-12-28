@@ -41,7 +41,7 @@ void main() {
   float r = mix(0.0007, 0.0019, aSeed.w * aSeed.w * aSeed.w);
   // Circle of confusion for a reader focused on the hearth, about 4.6 m away.
   float coc = 0.0042 * abs(1.0 - dist / 4.6);
-  float px = 2.0 * (r + coc) * uPx / dist, size = clamp(px, 1.6, 26.0), sharp = 2.0 * r * uPx / dist;
+  float px = 2.0 * (r + coc) * uPx / dist, size = clamp(px, 2.6, 26.0), sharp = 2.0 * r * uPx / dist;
   vC *= clamp((sharp * sharp) / (size * size), 0.0, 1.0) * smoothstep(0.45, 0.95, dist);
   vSoft = smoothstep(2.0, 9.0, size);
   gl_PointSize = size;
@@ -53,7 +53,7 @@ varying float vSoft;
 void main() {
   float d = length(gl_PointCoord * 2.0 - 1.0);
   float a = mix(exp(-d * d * 3.2), smoothstep(1.0, 0.72, d) * 0.55, vSoft) * smoothstep(1.0, 0.85, d);
-  gl_FragColor = vec4(vC * a * 10.0, 0.0);
+  gl_FragColor = vec4(vC * a * 20.0, 0.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

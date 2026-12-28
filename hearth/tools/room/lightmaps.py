@@ -7,7 +7,7 @@ from scipy.ndimage import distance_transform_edt
 H = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')); B = f'{H}/.cache/room/bake'; OUT = f'{H}/public/assets/room'
 K, M = 300., 12.
 # art-directed mix, kept out of the bake so exposure balance can change without re-rendering
-FIRE_GAIN, FIRE_SAT, FIRE_KNEE = 24.0, .9, 3.5
+FIRE_GAIN, FIRE_SAT, FIRE_KNEE = 48.0, .88, 3.0
 MIX = dict(practical=1.0, fill=1.0, moon=.8)
 
 def oidn():
@@ -36,6 +36,8 @@ def encode(x, name, seed):
     p = f'{OUT}/{name}.webp'; Image.fromarray(np.clip(np.round(v), 0, 255).astype(np.uint8)).save(p, quality=92, method=6); print(name, x.shape, 'p50/p99/max', np.percentile(x, 50).round(4), np.percentile(x, 99).round(3), x.max().round(2), os.path.getsize(p) // 1024, 'KB')
 
 if __name__ == '__main__':
+    import shutil; g_ = f'{H}/.cache/room/stage/room.glb'
+    if os.path.exists(g_): shutil.copy(g_, f'{OUT}/room.glb')
     dn = None if '--raw' in sys.argv else oidn(); w = np.array([.2126, .7152, .0722])
     for i, at in enumerate('AB'):
         c = {}

@@ -1,5 +1,5 @@
 # Executed inside build_room.py: furniture and dressing.
-OXB = (.62, .16, .11)
+OXB = (.56, .185, .125)
 def armtint(p): return (1, 1, 1)
 CH = (-1.52, 0, 1.55); CROT = math.radians(146)
 prop('ArmChair_01', CH, CROT, 1.0, tint=OXB, w=1.0)
@@ -62,12 +62,17 @@ prop('vintage_oil_lamp', (1.66, TH, .74), .7, .70, tris=5000, keep=lambda n: 'fl
 META['lamp'] = list(WICKS[-1])
 prop('vintage_oil_lamp', (1.66, TH, .74), .7, .70, keep=lambda n: 'glass' in n, atlas='G')
 def tea(part, pos, rot, s=1.0): return prop('tea_set_01', pos, rot, s, keep=lambda n: part in n, recentre=True, tris=2600)
-tea('saucer_circular_03', (1.40, TH, 1.00), .3); tea('cup_small_01', (1.40, TH + .006, 1.00), -.8); tea('teapot_01', (1.36, TH, .74), 2.4, 1.0)
-META['tea'] = [1.40, TH + .060, 1.00]
+tea('saucer_circular_03', (1.40, TH, 1.00), .3); tea('cup_small_01', (1.4089, TH + .006, .9909), -.8); tea('teapot_01', (1.36, TH, .74), 2.4, 1.0)
+lathe('teasurf', [(0, .0), (.0478, .0)], (1.40, TH + .056, 1.00), 'tea', (.11, .035, .010), n=24)
+META['tea'] = [1.40, TH + .058, 1.00]
 
 # log basket
 BK = (.735, 0, .60); BS = 1.42
 prop('wicker_basket_01', BK, .12, (BS, BS * 1.35, BS), tris=16000)
+def outward(o, c, d):
+    acc = 0
+    for f in o.data.polygons: v = B2A @ f.center - c; v -= d * v.dot(d); acc += (B2A @ f.normal).dot(v) * f.area
+    if acc < 0: o.data.flip_normals()
 def log(c, d, L, r, split, seed):
     d = Vector(d).normalized(); ref = Vector((0, 1, 0)) if abs(d.y) < .9 else Vector((1, 0, 0)); s = d.cross(ref).normalized(); u = s.cross(d); c = Vector(c); n = 22; m = 10
     ang = [2 * math.pi * k / n for k in range(n)]
@@ -78,7 +83,7 @@ def log(c, d, L, r, split, seed):
     def pos(i, j): a = ang[i % n]; t = j / m - .5; q = rad(a, t); return tuple(c + d * (t * L + .004 * noise.noise((a, seed, t))) + (s * math.cos(a) + u * math.sin(a)) * q)
     flat = [split and math.cos((ang[i] + ang[(i + 1) % n]) / 2 if i < n - 1 else ang[i] + math.pi / n) < split * .98 for i in range(n)]
     for mat, want, tint in (('bark', False, (1, 1, 1)), ('oak', True, (1.15, 1.0, .80))):
-        if any(f == want for f in map(bool, flat)): grid('log', n, m, pos, mat, tint, 'B', .8, uv=lambda i, j: (i / n * 2 * math.pi * r / TILE[mat], j / m * L / TILE[mat] + seed), lm=lambda i, j: (i / n * 2 * math.pi * r, j / m * L), skip=lambda i, j: bool(flat[i]) != want)
+        if any(f == want for f in map(bool, flat)): g_ = grid('log', n, m, pos, mat, tint, 'B', .8, uv=lambda i, j: (i / n * 2 * math.pi * r / TILE[mat], j / m * L / TILE[mat] + seed), lm=lambda i, j: (i / n * 2 * math.pi * r, j / m * L), skip=lambda i, j: bool(flat[i]) != want); outward(g_, c, d)
     for j, fl in ((0, 1), (m, 0)):
         bm = bmesh.new(); u0, u1, ch = layers(bm); k = new_chart(); ring = [bm.verts.new(b(pos(i, j))) for i in range(n)]; f = bm.faces.new(ring if fl else ring[::-1]); f[ch] = k; f.normal_update()
         if (B2A @ f.normal).dot(d * (1 if j else -1)) < 0: f.normal_flip()

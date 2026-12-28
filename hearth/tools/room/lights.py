@@ -45,8 +45,9 @@ def light(kind, name, pos, col, w, **k):
 def practical(meta):
     out = []
     for w in meta['wicks']:
-        lamp = w == meta['lamp']; out.append(light('POINT', 'wick', (w[0], w[1] + .022, w[2]), LAMP if lamp else CANDLE, 6.0 if lamp else 1.5, shadow_soft_size=.02 if lamp else .010))
+        lamp = w == meta['lamp']; out.append(light('POINT', 'wick', (w[0], w[1] + .022, w[2]), LAMP if lamp else CANDLE, 13.0 if lamp else 1.35, shadow_soft_size=.02 if lamp else .010))
     out.append(light('AREA', 'picture', (1.35, 2.358, .56), PICT, 8.5, dir=(0, -1, -.30), shape='RECTANGLE', size=.50, size_y=.03))
+    for y, w in ((1.271, 1.3), (1.641, 1.6), (2.011, 1.5), (2.381, .5)): out.append(light('AREA', 'bay', (1.35, y, .318), PICT, w, dir=(0, -.75, -.66), shape='RECTANGLE', size=1.70, size_y=.022))
     return out
 def fill():
     # lamps the camera never sees, behind and beside the reader's own chair

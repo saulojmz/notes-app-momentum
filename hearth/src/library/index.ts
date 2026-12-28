@@ -21,7 +21,7 @@ const ART = 1;
 /** In shelf order. `pages` is what the typesetter makes of them; it is corrected on opening if it ever differs. */
 const STARTERS = [
   { asset: 'carol', title: 'A Christmas Carol', author: 'Charles Dickens', pages: 137 },
-  { asset: 'holmes', title: 'The Adventures of Sherlock Holmes', author: 'Arthur Conan Doyle', pages: 463 },
+  { asset: 'holmes', title: 'The Adventures of Sherlock Holmes', author: 'Arthur Conan Doyle', pages: 465 },
   { asset: 'poe', title: 'The Fall of the House of Usher and Other Tales', author: 'Edgar Allan Poe', pages: 125 },
   { asset: 'pooh', title: 'Winnie-the-Pooh', author: 'A. A. Milne', pages: 129 },
   { asset: 'willows', title: 'The Wind in the Willows', author: 'Kenneth Grahame', pages: 265 },

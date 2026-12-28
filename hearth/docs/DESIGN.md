@@ -30,7 +30,7 @@ Room x −3.2…3.2, z 0…5.2, ceiling y 2.7 with oak beams.
   Four user rows, board TOP surfaces at y = 0.94, 1.31, 1.68, 2.05; clear height 0.335 each; book spines sit flush at z ≈ 0.31. Rows are left EMPTY by the room (filled at runtime by user books). Small brass picture-light over the bookcase.
 - **Window** in back wall x −2.95…−1.95, y 0.95…2.25, deep sill, mullions, heavy curtains, snowy blue night outside. 
 - **Armchair** at (−2.05, 0, 1.75) turned toward the fire; side table at (−1.35?,0,1.95) with tea + oil lamp — must not hide the fire from the home camera. Rug centred (−0.4, 0, 2.0). Log basket on the floor right of hearth. Mantel: clock, brass candleholders with 2–3 lit candles, small vase; painting above.
-- **Cameras** (vertical FOV 38): home pos (0.35,1.38,4.35) → target (0.05,1.12,0). shelf pos (1.35,1.55,1.75) → target (1.35,1.50,0.2). On portrait/narrow aspect the app pulls back/pans.
+- **Cameras** (vertical FOV 38): home pos (0.30,1.42,4.75) → target (0.02,1.00,0). shelf pos (1.35,1.55,1.75) → target (1.35,1.50,0.2). On portrait/narrow aspect the app pulls back/pans.
 
 ## Rendering model
 - `roomScene`: static room (baked), fire, shelf books, ambience. `overlayScene`: the open/flying book only. SAME camera & world coordinates for both. Overlay is drawn on top after the room is blurred.

@@ -4,6 +4,8 @@ export type PostDebug = 'none' | 'ao' | 'bloom' | 'blur' | 'coc' | 'room' | 'ove
 export function defaultTunables() {
   return {
     exposure: 1.0,
+    /** Fine texture crispness in the room; cannot ring. 0 = off. */
+    microContrast: 0.5,
 
     aoRadius: 0.24,        // metres
     aoIntensity: 1.0,      // 0 = off
@@ -22,7 +24,7 @@ export function defaultTunables() {
 
     /** Full-focus blur disc radius as a fraction of frame height. */
     focusRadius: 0.013,
-    focusDim: 0.74,        // room exposure multiplier when reading
+    focusDim: 0.86,        // room exposure multiplier when reading
     focusWarmth: 0.12,
     focusVignette: 0.45,
     /** How strongly small highlights bloom into discs. */
@@ -42,7 +44,7 @@ export function defaultTunables() {
     vignette: 0.34,
     grain: 0.012,
     /** Lateral fringe at the extreme corner, fraction of frame height. */
-    chromaticAberration: 0.0007,
+    chromaticAberration: 0.0003,
 
     /** Room frames per second once fully blurred behind the book. */
     readingRoomFps: 30,

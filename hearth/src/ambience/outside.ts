@@ -10,14 +10,14 @@ const PERIOD = 64;
 
 /** Distance beyond the glass, cell size, flake radius and fall speed in metres, how exposed to wind, occupancy. */
 const LAYERS = [
-  { d: 0.45, cell: 0.15, r: 0.0030, v: 0.62, wind: 0.45, fill: 0.34 },
-  { d: 1.0, cell: 0.17, r: 0.0036, v: 0.74, wind: 0.65, fill: 0.5 },
-  { d: 2.0, cell: 0.21, r: 0.0042, v: 0.84, wind: 0.85, fill: 0.62 },
-  { d: 3.8, cell: 0.27, r: 0.0050, v: 0.92, wind: 1.0, fill: 0.72 },
-  { d: 6.8, cell: 0.34, r: 0.0064, v: 0.98, wind: 1.1, fill: 0.8 },
-  { d: 11, cell: 0.42, r: 0.0085, v: 1.02, wind: 1.2, fill: 0.85 },
-  { d: 17, cell: 0.56, r: 0.0125, v: 1.06, wind: 1.3, fill: 0.85 },
-  { d: 25, cell: 0.76, r: 0.0175, v: 1.1, wind: 1.35, fill: 0.85 },
+  { d: 0.45, cell: 0.15, r: 0.0045, v: 0.62, wind: 0.45, fill: 0.42 },
+  { d: 1.0, cell: 0.17, r: 0.0054, v: 0.74, wind: 0.65, fill: 0.62 },
+  { d: 2.0, cell: 0.21, r: 0.0063, v: 0.84, wind: 0.85, fill: 0.75 },
+  { d: 3.8, cell: 0.27, r: 0.0075, v: 0.92, wind: 1.0, fill: 0.85 },
+  { d: 6.8, cell: 0.34, r: 0.0096, v: 0.98, wind: 1.1, fill: 0.92 },
+  { d: 11, cell: 0.42, r: 0.0128, v: 1.02, wind: 1.2, fill: 0.95 },
+  { d: 17, cell: 0.56, r: 0.0188, v: 1.06, wind: 1.3, fill: 0.85 },
+  { d: 25, cell: 0.76, r: 0.0263, v: 1.1, wind: 1.35, fill: 0.85 },
 ];
 /** Which layers each tier keeps; always some near and some far. */
 const TIERS: Record<QualityTier, number[]> = { low: [1, 3, 5], medium: [0, 1, 3, 5, 7], high: [0, 1, 2, 3, 4, 5, 7], ultra: [0, 1, 2, 3, 4, 5, 6, 7] };
@@ -62,10 +62,10 @@ float flakes(vec2 p, vec4 a, vec4 b, float px) {
   o.x += sin(uPhase * (1.0 + floor(h.z * 3.0)) + h.x * 6.283) * c * 0.13;
   float r = a.z * (0.6 + 0.8 * h.z * h.z + 0.2 * h.x);
   // Never thinner than a pixel; dimmer instead, or distant flakes would sparkle.
-  float re = min(max(r, px * 0.8), c * 0.16), k = min(1.0, (r * r) / (re * re));
+  float re = min(max(r, px * 1.15), c * 0.16), k = min(1.0, (r * r) / (re * re));
   vec2 e = f - o; e.x += e.y * b.z; e.y *= 0.82;
   float s = length(e) / re;
-  return k * smoothstep(1.35, 0.25, s) * (0.65 + 0.5 * h.y);
+  return k * exp(-s * s * 1.5) * smoothstep(2.0, 1.3, s) * 1.25 * (0.65 + 0.5 * h.y);
 }
 
 // Distance to the nearest glazing bar, and position within the pane; the sash layout mirrors build_room.py.
@@ -115,7 +115,7 @@ void main() {
   col = mix(col, snow * 0.85, min(f0, 1.0) * 0.62);
   col = col * (1.0 - fir.a) + fir.rgb;
   // Flakes close to the house catch the firelight that escapes through the glass.
-  col = mix(col, snow * 1.45, min(f1, 1.0) * 0.85) + uWarm * w1 * 0.16;
+  col = mix(col, snow * 1.2, min(f1, 1.0) * 0.85) + uWarm * w1 * 0.16;
 
   // Snow drifted onto each bar outside.
   float sag = 0.0035 + 0.0125 * exp(-max(side, 0.0) * 34.0) + (vW.y < 1.4 ? 0.007 : 0.0) + 0.004 * (vn(vec2(vW.x * 38.0, seed)) - 0.3);

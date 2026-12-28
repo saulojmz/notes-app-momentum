@@ -50,7 +50,7 @@ function pdfjs(): Promise<PdfJs> {
 }
 
 /**
- * In a frame with an opaque origin a worker cannot be started from the site's own URL, but it can from a blob of the same source.
+ * In a frame with an opaque origin a worker cannot be started from the site's own URL, but a classic one can from a blob of the same source.
  * Everywhere else, and if this fails, pdf.js starts the worker itself and drops to the main thread when it cannot.
  */
 function opaqueOriginWorker(): Promise<Worker | null> {
@@ -59,8 +59,10 @@ function opaqueOriginWorker(): Promise<Worker | null> {
     try {
       const res = await fetch(workerUrl);
       if (!res.ok) return null;
-      const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
-      const w = new Worker(url, { type: 'module' });
+      // Chromium also refuses module workers there, so the module syntax comes off. It ends in one export, already mirrored on globalThis.
+      const code = (await res.text()).replace(/export\s*\{[^{}]*\};?/, '').replaceAll('import.meta.url', 'self.location.href');
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      const w = new Worker(url);
       const alive = await new Promise<boolean>(done => {
         const t = setTimeout(() => done(false), 8000);
         const end = (ok: boolean) => { clearTimeout(t); done(ok); };

@@ -131,7 +131,7 @@ uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform sampler2D tAo;
 uniform vec2 uNearFar;
-uniform vec3 uAo;        // intensity, power, -
+uniform vec3 uAo;        // intensity, power, local contrast
 uniform vec2 uAoProtect;
 uniform vec3 uCoc;       // home aperture, focus dioptre, reading radius
 uniform float uDebugAo;
@@ -157,19 +157,22 @@ void main() {
   vec3 M = squash(col);
   vec3 nw = squash(fetchc(ip + ivec2(-1, 1)).rgb), ne = squash(fetchc(ip + ivec2(1, 1)).rgb);
   vec3 sw = squash(fetchc(ip + ivec2(-1, -1)).rgb), se = squash(fetchc(ip + ivec2(1, -1)).rgb);
-  float lM = edgeLuma(M), lNW = edgeLuma(nw), lNE = edgeLuma(ne), lSW = edgeLuma(sw), lSE = edgeLuma(se);
-  float lo = min(lM, min(min(lNW, lNE), min(lSW, lSE))), hi = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
-  if (hi - lo > max(AA_THRESHOLD, hi * 0.16)) {
-    vec2 d = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
-    float red = max((lNW + lNE + lSW + lSE) * 0.03, 1.0 / 128.0);
-    d = clamp(d / (min(abs(d.x), abs(d.y)) + red), -4.0, 4.0);
-    vec2 texel = 1.0 / vec2(textureSize(tColor, 0));
-    #define TAP(k) squash(min(max(texture(tColor, vUv + d * texel * (k)).rgb, 0.0), 48.0))
-    vec3 a = 0.5 * (TAP(-0.1667) + TAP(0.1667));
-    vec3 b = a * 0.5 + 0.25 * (TAP(-0.5) + TAP(0.5));
-    float lb = edgeLuma(b);
-    col = unsquash(lb < lo || lb > hi || !(lb >= 0.0) ? a : b);
-  }
+  vec3 n = squash(fetchc(ip + ivec2(0, 1)).rgb), s = squash(fetchc(ip + ivec2(0, -1)).rgb);
+  vec3 e = squash(fetchc(ip + ivec2(1, 0)).rgb), w = squash(fetchc(ip + ivec2(-1, 0)).rgb);
+  vec3 ring = ((n + s + e + w) * 2.0 + nw + ne + sw + se) / 12.0;
+  float lM = edgeLuma(M), lN = edgeLuma(n), lS = edgeLuma(s), lE = edgeLuma(e), lW = edgeLuma(w);
+  float lNW = edgeLuma(nw), lNE = edgeLuma(ne), lSW = edgeLuma(sw), lSE = edgeLuma(se);
+  float lo = min(lM, min(min(min(lN, lS), min(lE, lW)), min(min(lNW, lNE), min(lSW, lSE))));
+  float hi = max(lM, max(max(max(lN, lS), max(lE, lW)), max(max(lNW, lNE), max(lSW, lSE))));
+  // MSAA resolves in linear light, so its edges go jagged only where one side is far brighter than the display.
+  // A round kernel mends those; anything directional would turn sparks and snowflakes into little crosses.
+  float hdr = smoothstep(0.55, 0.75, hi) * smoothstep(0.15, 0.4, hi - lo);
+  // Elsewhere: gentle local contrast, held inside the neighbourhood's own range so it cannot ring,
+  // and backing off from strong contrast so that it never eats the soft shoulder of a tiny bright dot.
+  float lR = edgeLuma(ring);
+  float lT = clamp(lM + (lM - lR) * uAo.z * (1.0 - smoothstep(0.12, 0.3, hi - lo)), lo, hi);
+  vec3 crisp = M * min((lT * lT) / max(lM * lM, 1e-6), 2.0);
+  col = unsquash(min(mix(crisp, mix(M, ring, 0.5), hdr), vec3(0.98)));
 
   float dz = texelFetch(tDepth, ip, 0).r;
   float iz = dz >= 1.0 ? 0.0 : mix(1.0 / uNearFar.x, 1.0 / uNearFar.y, dz);

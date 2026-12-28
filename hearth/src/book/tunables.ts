@@ -9,7 +9,7 @@ export const TUNE = {
   /** Fraction of the paper level used while the book is still in the shelf / out in the dark room. */
   roomLevel: 0.24,
   /** Multiplier on ink darkness: >1 thickens faint scans. */
-  inkGamma: 1.12,
+  inkGamma: 1.25,
   showThrough: 0.035,
   fibreNormal: 0.55,
   fibreAlbedo: 0.12,

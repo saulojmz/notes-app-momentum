@@ -36,7 +36,7 @@ function stand(slot: PropSlot): Part[] {
     const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.12), pts.length * 7, r, 7, false);
     out.push(fromGeometry(g));
   };
-  const back = (y: number) => -t - y * 0.151 - r * 1.2;
+  const back = (y: number) => -t - y * 0.1206 - r * 1.2;
   for (const s of [-1, 1]) {
     const x = (s * slot.width) / 2;
     wire([[x, 0.019, 0.0032], [x, 0.0085, 0.0042], [x, 0.0042, 0.0018], [x, 0.0046, -0.006], [x, 0.0042, -t * 0.6], [x, 0.0046, -t - 0.003], [x, 0.03, back(0.03)], [x * 0.8, 0.10, back(0.10)], [x * 0.42, 0.142, back(0.142)], [0, 0.148, back(0.148)]]);

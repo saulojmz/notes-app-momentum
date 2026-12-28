@@ -13,8 +13,8 @@ export const SHELF_LIGHT = {
   fireOffset: new THREE.Vector3(-0.15, 0.80, 1.35),
   fireColor: new THREE.Color(1.0, 0.47, 0.17), fireGain: 17,
   lampPosition: new THREE.Vector3(1.35, 2.5, 0.92), shadowFrom: new THREE.Vector3(1.35, 2.68, 1.36), lampTarget: new THREE.Vector3(1.35, 1.66, 0.2),
-  lampColor: new THREE.Color(1.0, 0.70, 0.42), lampGain: 2.5,
-  ambientWarm: new THREE.Color(0.070, 0.034, 0.016), ambientCool: new THREE.Color(0.012, 0.015, 0.022),
+  lampColor: new THREE.Color(1.0, 0.70, 0.42), lampGain: 5.2,
+  ambientWarm: new THREE.Color(0.105, 0.056, 0.028), ambientCool: new THREE.Color(0.012, 0.015, 0.022),
   envIntensity: 0.6,
 };
 
@@ -314,7 +314,7 @@ export function createPropMaterial(uniforms: ShelfUniforms, maps: { map: THREE.T
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBrass; varying float vBrass;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBrass = aBrass;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nvarying float vBrass;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70, 0.47, 0.20), vBrass);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n// Pale marble and china would otherwise outshine the covers.\ndiffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.62, smoothstep(0.25, 0.7, diffuseColor.g)), vec3(0.70, 0.47, 0.20), vBrass);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max(0.2, mix(roughnessFactor, 0.30, vBrass));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 1.0, vBrass);\nsAO *= mix(texelRoughness.r, 1.0, vBrass);')
       .replace('#include <normal_fragment_maps>', 'vec3 flatN = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatN, vBrass));');

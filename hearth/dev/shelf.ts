@@ -8,7 +8,7 @@ import { CASE_X0, CASE_X1, ROW_Y } from '../src/shelf/layout';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => Number(q.get(k) ?? d);
 const BOOKS: [string, string, number, number][] = [
-  ['Asking the Right Questions: A Guide to Critical Thinking', 'M. Neil Browne, Stuart M. Keeley', 240, 0.66], ['The Wind in the Willows', 'Kenneth Grahame', 302, 0.68], ['Walden', 'Henry David Thoreau', 358, 0.64],
+  ['The Winter Reader', 'Margaret Ellery Vance', 240, 0.66], ['The Wind in the Willows', 'Kenneth Grahame', 302, 0.68], ['Walden', 'Henry David Thoreau', 358, 0.64],
   ['Middlemarch', 'George Eliot', 880, 0.65], ['A Christmas Carol', 'Charles Dickens', 112, 0.7], ['The Art of Computer Programming, Vol. 1', 'Donald E. Knuth', 672, 0.7], ['Moby-Dick; or, The Whale', 'Herman Melville', 654, 0.66],
   ['Thinking, Fast and Slow', 'Daniel Kahneman', 512, 0.66], ['On the Origin of Species', 'Charles Darwin', 502, 0.65], ['Winter Hours', 'Mary Oliver', 128, 0.68], ['Gödel, Escher, Bach', 'Douglas Hofstadter', 824, 0.7],
   ['Frankenstein', 'Mary Shelley', 280, 0.64], ['The Structure of Scientific Revolutions', 'Thomas S. Kuhn', 264, 0.66], ['Pride and Prejudice', 'Jane Austen', 432, 0.64], ['A Field Guide to Getting Lost', 'Rebecca Solnit', 209, 0.67],
@@ -97,3 +97,53 @@ Object.assign(window as any, {
 if (q.has('hover')) (window as any).hover(num('hover', 0));
 frame(0.016); if (q.has('live')) loop();
 (window as any).__ready = true;
+
+// Regression check for take/put/celebrate/setBooks: `await check()` returns the list of failures (empty = pass).
+(window as any).check = async () => {
+  const fails: string[] = [], all = await records(7);
+  let known: BookRecord[] = [], step = '';
+  const set = async (b: BookRecord[]) => { const p = shelf.setBooks(b); known = b; await p; };
+  const expect = (hidden: string[]) => {
+    advance(1 / 60);
+    const seen = shelf.inspect();
+    for (const b of known) {
+      const mine = seen.filter((x) => x.id === b.id), shown = mine.filter((x) => x.scale > 0.5).length;
+      if (mine.length !== 1) fails.push(`${step}: ${b.title} has ${mine.length} instances`);
+      if (shown !== (hidden.includes(b.id) ? 0 : 1)) fails.push(`${step}: ${b.title} ${shown ? 'is visible' : 'is hidden'}`);
+    }
+  };
+  /** Every visible book stands exactly in its slot and no two share one. */
+  const home = () => {
+    const seen = shelf.inspect().filter((x) => x.scale > 0.5);
+    for (const x of seen) { const p = shelf.slotPose(x.id)!.position; if (Math.hypot(p.x - x.position[0], p.y - x.position[1], p.z - x.position[2]) > 1e-3) fails.push(`${step}: ${x.id} is not in its slot`); }
+    seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => { if (Math.hypot(...a.position.map((v, k) => v - b.position[k])) < 0.012) fails.push(`${step}: ${a.id} and ${b.id} overlap`); }));
+  };
+  for (const start of [0, 1, 5]) for (const reduced of [false, true]) {
+    ctx.reducedMotion = reduced;
+    const five = all.slice(0, 5), fresh = all[5], id = fresh.id;
+    step = `n=${start} reduced=${reduced} setup`; await set([]); await set(five.slice(0, start)); advance(2); expect([]);
+    const before = new Map(known.map((b) => [b.id, shelf.slotPose(b.id)!.position.clone()]));
+    step = 'add'; const job = set([...known, fresh]); shelf.celebrate(id); shelf.focusBook(id); await job; shelf.celebrate(id); shelf.focusBook(id); advance(2.5); expect([]);
+    for (const [k, p] of before) if (p.distanceTo(shelf.slotPose(k)!.position) > 1e-4) fails.push(`${step}: ${k} was moved`);
+    step = 'taken'; shelf.focusBook(null); shelf.pointer(null); const pose = shelf.take(id); if (!pose) fails.push('take returned null'); expect([id]); advance(5); expect([id]);
+    if (shelf.take(id)) fails.push('second take returned a pose');
+    step = 'setBooks while taken'; await set([...known, all[6]]); advance(0.4); expect([id]); advance(2); expect([id]);
+    step = 'celebrate while taken'; shelf.celebrate(id); advance(0.3); expect([id]); advance(2); expect([id]);
+    step = 'returned'; shelf.slotPose(id); shelf.put(id); expect([]); advance(2); expect([]); home();
+    step = 'take during celebrate'; shelf.celebrate(id); advance(0.4); shelf.take(id); expect([id]); advance(2); expect([id]); shelf.put(id); expect([]); advance(2); home();
+    step = 'remove while taken'; shelf.take(id); await set(known.filter((b) => b !== all[1])); expect([id]); shelf.put(id); advance(2); expect([]); home();
+    step = 'idle take'; shelf.take(id); expect([id]); shelf.put(id); expect([]);
+  }
+  // Growing one at a time never disturbs the shelf while there is room.
+  ctx.reducedMotion = true; step = 'grow'; await set([]);
+  const many = await records(80); let worst = 0;
+  for (let i = 1; i <= many.length; i++) {
+    const old = new Map(known.map((b) => [b.id, shelf.slotPose(b.id)!.position.clone()]));
+    await set(many.slice(0, i)); let moved = 0;
+    for (const [k, p] of old) if (p.distanceTo(shelf.slotPose(k)!.position) > 0.06) moved++;
+    worst = Math.max(worst, moved); if (moved) fails.push(`grow: adding book ${i} moved ${moved}`);
+  }
+  advance(0.1); expect([]); home();
+  ctx.reducedMotion = false; await set(books); advance(1);
+  return fails.length ? fails.slice(0, 20) : ['ok'];
+};

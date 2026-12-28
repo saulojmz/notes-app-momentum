@@ -42,7 +42,7 @@ void main() {
   vec2 p = vec2((vUv.x - 0.5) * ${(W / H).toFixed(4)} * 2.0, vUv.y);
   float t = uTime;
   float d = wisp(p - vec2(-0.045, 0.0), t, 3.0 + uSeed, 0.085) + 0.75 * wisp(p - vec2(0.055, 0.0), t * 0.92 + 7.0, 57.0 + uSeed, 0.07) + 0.4 * wisp(p, t * 0.8 + 3.0, 91.0 + uSeed, 0.16);
-  d *= smoothstep(0.0, 0.16, vUv.y) * pow(1.0 - vUv.y, 1.7) * smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+  d *= smoothstep(0.0, 0.16, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.7) * smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
   float a = (1.0 - exp(-d * 0.33)) * uShow;
   vec3 toLamp = uLampPos - vW;
   // Lit from behind by the lamp, from the left by the fire.

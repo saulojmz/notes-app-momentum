@@ -58,3 +58,14 @@ await new Promise((r) => setTimeout(r, 1500));
 (window as any).advance(4);
 if (q.has('run')) { let last = performance.now(); const loop = () => { requestAnimationFrame(loop); const n = performance.now(); step(Math.min(0.1, (n - last) / 1000)); last = n; draw(); }; loop(); }
 (window as any).__ready = true;
+// Counts non-finite pixels: one NaN would spread through bloom and black out the frame.
+(window as any).audit = () => {
+  const w = 480, h = 270, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, samples: 4 }), px = new Float32Array(w * h * 4), out: Record<string, unknown> = {};
+  for (const k of Object.keys(views)) {
+    const [a, b, c] = views[k]; ctx.camera.position.fromArray(a); ctx.camera.lookAt(...(b as [number, number, number])); ctx.camera.fov = c; ctx.camera.updateProjectionMatrix();
+    let bad = 0, max = 0;
+    for (let i = 0; i < 6; i++) { for (let j = 0; j < 20; j++) step(1 / 30); ctx.renderer.setRenderTarget(rt); ctx.renderer.render(ctx.roomScene, ctx.camera); ctx.renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); for (const v of px) { if (!Number.isFinite(v)) bad++; else if (v > max) max = v; } }
+    out[k] = { bad, max: +max.toFixed(3) };
+  }
+  ctx.renderer.setRenderTarget(null); return out;
+};

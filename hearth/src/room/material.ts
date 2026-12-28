@@ -148,7 +148,7 @@ export function bakedMaterial(p: BakedParams, u: RoomUniforms): THREE.MeshStanda
       .replace('#include <project_vertex>', '#include <project_vertex>\nvLm = uv1;\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <clipping_planes_pars_fragment>', PARS)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 2.0;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= 2.0 * vColor.rgb * vColor.rgb;')
       .replace('#include <roughnessmap_fragment>', p.nr
         ? 'float roughnessFactor = clamp(roughness * texture2D(normalMap, vNormalMapUv).b + uRoughBias, 0.08, 1.0);'
         : 'float roughnessFactor = roughness;')

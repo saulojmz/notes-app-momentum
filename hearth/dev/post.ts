@@ -144,6 +144,16 @@ async function glbRoom() {
   flames();
 }
 
+// Isolated round sprites at sub-pixel offsets and three brightnesses: the post chain must keep them round.
+function dots() {
+  const p: number[] = [], c: number[] = [];
+  for (let i = 0; i < 60; i++) { p.push(-0.9 + (i % 12) * 0.16 + i * 0.00037, 2.1 - Math.floor(i / 12) * 0.16 - i * 0.00023, 0.6); const v = [0.35, 1.2, 5][i % 3]; c.push(v, v * 0.9, v * 0.75); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  S.add(new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+    vertexShader: 'varying vec3 c; void main(){ c=color; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_PointSize=3.; }',
+    fragmentShader: 'varying vec3 c; void main(){ float a=smoothstep(1.,0.2,length(gl_PointCoord*2.-1.)); gl_FragColor=vec4(c,a); }' })));
+}
+
 async function main() {
   if (Q.get('shelf')) { camera.position.set(1.35, 1.55, 1.75); camera.lookAt(1.35, 1.5, 0.2); }
   camera.updateMatrixWorld();
@@ -157,6 +167,7 @@ async function main() {
     await fire.ready;
     fire.setCandles(room?.candleWicks ?? []);
   }
+  if (Q.get('dots')) dots();
   const focus = Number(Q.get('focus') ?? 0);
   if (Q.get('chart')) chart(); else if (Q.get('overlay') !== '0' && (focus > 0 || Q.get('overlay'))) book();
   const pipe = createPipeline(ctx);

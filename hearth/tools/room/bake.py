@@ -19,7 +19,7 @@ def bake_mat(name, atlas):
     k = f'bk_{name}_{atlas}'
     m = bpy.data.materials.new(k); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; N.clear(); d = N.new('ShaderNodeBsdfDiffuse'); o = N.new('ShaderNodeOutputMaterial'); out = d.outputs[0]
     c = N.new('ShaderNodeVertexColor'); c.layer_name = 'tint'
-    if name in ('brass', 'iron'): L.new(c.outputs[0], d.inputs[0])
+    if name in ('brass', 'iron', 'tea'): L.new(c.outputs[0], d.inputs[0])
     else:
         u = N.new('ShaderNodeUVMap'); u.uv_map = 'UVMap'; t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{TEX}/{name}_a.webp', check_existing=True); L.new(u.outputs[0], t.inputs[0]); mx = N.new('ShaderNodeVectorMath'); mx.operation = 'MULTIPLY'; L.new(t.outputs[0], mx.inputs[0]); L.new(c.outputs[0], mx.inputs[1]); L.new(mx.outputs[0], d.inputs[0])
         if meta['props'].get(name, {}).get('alpha'):

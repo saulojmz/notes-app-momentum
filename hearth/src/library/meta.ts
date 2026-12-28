@@ -2,7 +2,7 @@
 
 const SITES = /[([{\-_ ]*(?:www\.)?(?:z-?lib(?:rary)?(?:\.(?:org|sk|io|id|is|gs|se|to))?|1lib(?:\.\w{2,3})?|lib ?gen(?:\.\w{2,3})?|b-ok(?:\.\w{2,3})?|bookfi(?:\.\w+)?|anna[\u2019' _]?s[ _-]archive|pdfdrive(?:\.com)?|dokumen\.pub|vdoc\.pub|epdf(?:\.\w+)?|ebook-?hunter(?:\.\w+)?|scribd(?:\.com)?|it-?ebooks(?:\.info)?|(?:www\.)[\w-]+\.(?:com|net|org|info|ru))[)\]}]*(?=$|[\s_\-.,()[\]])/gi;
 const EXT = /\.(pdf|docx?|pptx?|indd|qxd|qxp|pmd|rtf|odt|tex|dvi|ps|xml|html?|txt|md|markdown|epub|pages)$/i;
-const JUNK_TITLE = /^(untitled.*|title|book|cover|front ?cover|print|pdf|scan(ned)?( document)?[\s\d]*|document[\s\d]*|slide \d+|powerpoint presentation|presentation[\s\d]*|layout \d+|none|null|unknown|n\/a|new document|blank|main|index|output|final|draft|\d[\d\s\-xX.]*)$/i;
+const JUNK_TITLE = /^(untitled.*|title|book|cover|front ?cover|print|pdf|scan(ned)?( document)?[\s\d]*|document[\s\d]*|slide \d+|powerpoint presentation|presentation[\s\d]*|layout \d+|none|null|unknown|n\/a|new document|blank|main|index|output|final|draft|\d[\d\s\-xX.]{4,})$/i;
 const JUNK_AUTHOR = /^(admin(istrator)?|user|owner|unknown|anonymous|author|none|null|n\/a|default|windows user|(microsoft )?office user|microsoft|adobe.*|calibre.*|acrobat.*|scan(ner)?|root|pc|hp|dell|lenovo|.*(indesign|quarkxpress|distiller|word|latex|pdftex).*|\d+)$/i;
 const NAME = /^(?:(?:[A-Z\u00c0-\u00de][\p{L}'\u2019-]*\.?|[A-Z]\.(?:[A-Z]\.)*|de|la|le|van|von|der|den|di|da|del|bin|ibn|al|al-\p{L}+)\s*){2,5}$/u;
 const NOT_NAME = /\b(the|and|of|guide|introduction|to|for|how|in|on|with|edition|volume|vol|part|chapter|manual|handbook|history|theory|book|press|publishing|publishers|university|inc|ltd|llc)\b/i;
@@ -20,7 +20,7 @@ function tidyTitle(s: string): string {
   s = squash(s).replace(/^[\s\-_.,:;]+|[\s\-_,:;]+$/g, '').replace(/\s+([,:;])/g, '$1');
   // SHOUTED or all-lower titles read better in title case on a spine.
   const letters = s.replace(/[^\p{L}]/gu, '');
-  if (letters.length > 5 && (letters === letters.toUpperCase() || letters === letters.toLowerCase())) s = recase(s);
+  if ((letters.length > 5 && letters === letters.toUpperCase()) || letters === letters.toLowerCase()) s = recase(s);
   return s.length > 180 ? s.slice(0, 180).replace(/\s+\S*$/, '') + '\u2026' : s;
 }
 
@@ -31,10 +31,11 @@ function recase(s: string): string {
 }
 
 export function tidyAuthor(s: string | null | undefined): string {
+  if (s && /^[^;]+,[^;]+(;[^;]+,[^;]+)+$/.test(s)) return s.split(';').map(tidyAuthor).filter(Boolean).join(', ');
   let a = squash(s ?? '').replace(SITES, ' ').replace(/^(by|author|authors?):?\s+/i, '').replace(/[;|]\s*/g, ', ');
   a = squash(a.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')).replace(/^[\s,.&]+|[\s,&]+$/g, '');
-  if (!a || JUNK_AUTHOR.test(a) || /@|https?:|www\.|\\|\//.test(a) || a.length < 3) return '';
-  if (!/\s/.test(a) && a === a.toLowerCase()) return '';                 // login names
+  if (!a || JUNK_AUTHOR.test(a) || /@|https?:|www\.|\\|\//.test(a) || a.length < (/^[\x00-\u024f]*$/.test(a) ? 3 : 2)) return '';
+  if (/^[a-z0-9._-]+$/.test(a)) return '';                 // login names
   const flip = /^([\p{L}'\u2019 -]+), ([\p{L}.\u2019' -]+)$/u.exec(a);
   if (flip && flip[1].split(' ').length <= 2 && flip[2].split(' ').length <= 3 && !(looksName(flip[1]) && looksName(flip[2]))) a = `${flip[2]} ${flip[1]}`;
   if (a === a.toUpperCase() && a.length > 4) a = recase(a);
@@ -78,7 +79,7 @@ export function bookNames(meta: RawMeta, fileName: string): { title: string; aut
   if (wasFile) t = fromFileName(t).title;
   else t = tidyTitle(t);
   const letters = t.replace(/[^\p{L}]/gu, '').length;
-  const bad = !t || JUNK_TITLE.test(t) || letters < 2 || letters / t.length < 0.4 || /https?:|www\./i.test(t) || t.toLowerCase() === str(meta.creator).toLowerCase() || t.toLowerCase() === str(meta.producer).toLowerCase() || (wasFile && !/\s/.test(t) && /\s/.test(file.title));
+  const bad = !t || JUNK_TITLE.test(t) || (!/^\d{4}$/.test(t) && (letters < 2 || letters / t.length < 0.4)) || /https?:|www\./i.test(t) || t.toLowerCase() === str(meta.creator).toLowerCase() || t.toLowerCase() === str(meta.producer).toLowerCase() || (wasFile && !/\s/.test(t) && /\s/.test(file.title));
   let title = bad ? file.title : t;
   if (!title || (JUNK_TITLE.test(title) && !bad)) title = file.title || 'Untitled';
   let author = tidyAuthor(str(meta.author));

@@ -52,7 +52,7 @@ paint(); addEventListener('resize', paint);
 
 /* ----- mock library ----- */
 const spec: [string, string, number, number, string, string][] = [
-  ['Asking the Right Questions: A Guide to Critical Thinking', 'M. Neil Browne, Stuart M. Keeley', 191, 57, '#7a2a20', '#e8cf9a'],
+  ['The Winter Reader', 'Margaret Ellery Vance', 191, 57, '#7a2a20', '#e8cf9a'],
   ['The Wind in the Willows', 'Kenneth Grahame', 247, 246, '#2f4a3a', '#dcc489'],
   ['Walden', 'Henry David Thoreau', 353, 0, '#6a4a26', '#f0dcae'],
   ['Meditations', 'Marcus Aurelius', 177, 32, '#26364a', '#cfd6dc'],

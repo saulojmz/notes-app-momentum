@@ -22,6 +22,8 @@ const LOOKS: Record<string, Look> = {
   rug: { fuzz: 0.12, normalScale: 0.8 },
   brass: { bare: true, metalness: 1, roughness: 0.27, doubleSided: true },
   iron: { bare: true, metalness: 0.9, roughness: 0.5 },
+  tea: { bare: true, roughness: 0.06 },
+  Armchair_01: { fuzz: 0.45, roughBias: -0.05 },
   potted_plant_02_leaves: { alphaTest: 0.5, doubleSided: true },
 };
 
@@ -114,7 +116,7 @@ export function createRoom(ctx: Ctx): Room {
       owned.push(m.geometry);
       m.matrixAutoUpdate = false;
       if (n.endsWith('_glass')) {
-        const g = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+        const g = chimneyGlass(new THREE.Vector3().fromArray(meta.lamp));
         m.material = g; m.renderOrder = 6; owned.push(g); materials.push(g);
         continue;
       }
@@ -173,6 +175,24 @@ export function createRoom(ctx: Ctx): Room {
       listeners.clear();
     },
   };
+}
+
+/** Thin lamp glass: almost invisible head-on, bright at grazing rims, warmed from inside by the flame. */
+function chimneyGlass(flame: THREE.Vector3): THREE.MeshStandardMaterial {
+  const g = new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide });
+  g.onBeforeCompile = (s) => {
+    s.uniforms.uFlame = { value: flame };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\nuniform vec3 uFlame;')
+      .replace('#include <opaque_fragment>', `
+        float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+        float warm = exp(-distance(vW, uFlame + vec3(0.0, 0.03, 0.0)) * 16.0);
+        outgoingLight = totalSpecular + vec3(1.0, 0.52, 0.2) * warm * (0.35 + rim * 2.2) + vec3(0.05, 0.035, 0.022) * rim;
+        diffuseColor.a = clamp(opacity + rim * 0.55 + warm * 0.25 + dot(totalSpecular, vec3(0.6)), 0.0, 1.0);
+        #include <opaque_fragment>`);
+  };
+  return g;
 }
 
 /** Renders the lit room into a PMREM, with glowing proxies standing in for flames other systems draw. */

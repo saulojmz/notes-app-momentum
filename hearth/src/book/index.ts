@@ -410,6 +410,7 @@ export function createReader(ctx: Ctx): BookReader {
     lights.uAmbWarm.value.copy(SHELF_LIGHT.ambientWarm).multiplyScalar(I);
     lights.uKeyCol.value.setRGB(1.0, 0.87, 0.70).multiplyScalar(1.75 * up);
     lights.uFill.value = 0.075 * up;
+    lights.uSeat.value = 1 - smooth(0.02, 0.2, easeIO(clock / TUNE.flySeconds));
   }
 
   /* ---------- frame ---------- */

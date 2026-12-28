@@ -1,4 +1,4 @@
-// node tools/library/test.mjs [--real <some.pdf>] [--shots <dir>] [--only app,blocked,sandbox,nowasm,single]
+// node tools/library/test.mjs [--real <some.pdf>] [--shots <dir>] [--only app,desktop,blocked,sandbox,nowasm,single]
 // Builds the harness page both ways and drives it in Chromium: normal site, storage blocked, opaque-origin frame, no WebAssembly, file://.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -21,7 +21,7 @@ const line = 'It was a quiet evening and the fire had burned low in the grate.';
 const page = (n, o = {}) => ({ ops: text([`Page ${n}`, line, line], 11), ...o });
 const F = {
   plain: pdf({ info: { Title: 'Microsoft Word - essay_final.docx', Author: 'Administrator' }, pages: [{ ops: text(['An Essay on Tea'], 20) }, ...[2, 3, 4, 5].map(n => page(n))], outline: [{ title: 'Opening', page: 0, kids: [{ title: 'A deeper part', page: 2 }] }, { title: 'Broken', page: null, kids: [{ title: 'Child of broken', page: 3 }] }, { title: 'By name', page: 'here' }], named: { here: 4 } }),
-  colour: pdf({ info: { Title: 'THE BLUE BOOK', Author: 'Doe, Jane' }, pages: [{ ops: `${fill(0.1, 0.25, 0.6, 0, 0, 420, 630)} ${fill(0.95, 0.85, 0.3, 60, 400, 300, 40)}` }, page(2), page(3, { w: 630, h: 420 }), page(4, { w: 630, h: 420, rotate: 90 }), page(5, { ops: fill(1, 0, 0, 0, 0, 420, 315) + ' ' + text(['rotated'], 11), rotate: 180 }), page(6), page(7)] }),
+  colour: pdf({ info: { Title: 'THE BLUE BOOK', Author: 'Doe, Jane' }, pages: [{ ops: `${fill(0.1, 0.25, 0.6, 0, 0, 420, 630)} ${fill(0.95, 0.85, 0.3, 60, 400, 300, 40)}` }, page(2), page(3, { w: 630, h: 420 }), page(4, { w: 630, h: 420, rotate: 90, ops: text(['sideways', line], 14, 60, 300) }), page(5, { ops: fill(1, 0, 0, 0, 0, 420, 315) + ' ' + text(['rotated'], 11), rotate: 180 }), page(6), page(7)] }),
   jpx: pdf({ info: { Title: 'Scanned' }, jpx: JP2, pages: [{ ops: 'q 420 0 0 630 0 0 cm /I Do Q' }, { ops: 'q 420 0 0 630 0 0 cm /I Do Q' }] }),
   long: pdf({ info: { Title: 'Long' }, pages: Array.from({ length: 1000 }, (_, i) => page(i + 1)) }),
   locked: pdf({ pages: [page(1)], encrypt: true }),
@@ -86,6 +86,8 @@ const at = (r, x, y) => { const i = (Math.floor(y * 96) * 64 + Math.floor(x * 64
 const near = (a, b, t = 14) => a.every((v, i) => Math.abs(v - b[i]) <= t);
 const shot = async (s, name) => { if (shots) await s.p.screenshot({ path: join(shots, name + '.png'), fullPage: true }); };
 
+const workers = async s => { await s.f.evaluate(async () => { window.held = await T.lib.open(T.lib.list().find(b => b.kind === 'pdf').id); }); const n = s.p.workers().length; ok(n > 0, 'PDF work runs in a worker', s.p.workers().map(x => x.url().slice(0, 24)).join()); await s.f.evaluate(() => window.held.dispose()); };
+
 /** The part every environment has to manage. */
 async function basics(s, persistent) {
   const { f } = s;
@@ -106,12 +108,13 @@ async function app(site) {
   console.log('\nsite');
   const s = await open(`${site.url}/library-test.html?view=test`), { f } = s;
   await basics(s, true);
+  await workers(s);
   console.log(`       first start ${Math.round(await f.evaluate(() => T.initMs))} ms`);
   const pages = await f.evaluate(async () => { const o = {}; for (const b of T.lib.list().filter(b => b.starter)) { const n = b.pageCount, x = await T.lib.open(b.id); o[b.id] = [n, x.pageCount, (await x.toc()).length]; x.dispose(); } return o; });
   ok(Object.values(pages).every(([a, b, t]) => a === b && t > 3), 'starter page counts match the table', JSON.stringify(pages));
 
   const e = await put(f, 'essay_final_v2.pdf', F.plain);
-  ok(e.pageCount === 6 && e.title === 'essay final' , 'text-only first page gets a made-up cover', `${e.title} / ${e.author} / ${e.accent}`);
+  ok(e.pageCount === 6 && e.title === 'Essay Final', 'text-only first page gets a made-up cover', `${e.title} / ${e.author} / ${e.accent}`);
   ok(e.author === '' && e.stages.join() === 'reading,cover,saving,done', 'junk author dropped, progress in order', e.stages.join());
   const e0 = await px(f, e.id, 0), e1 = await px(f, e.id, 1);
   ok(!near(at(e0, 0.02, 0.5), [255, 255, 255], 60) && near(at(e1, 0.5, 0.6), [255, 255, 255]), 'cover is page 0, file starts at page 1');
@@ -137,15 +140,15 @@ async function app(site) {
     const first = await Promise.all(ps);
     const pre = new AbortController(); pre.abort();
     const already = await T.err(x.renderPage(1, 500, pre.signal));
-    const order = [], old = [20, 21, 22, 23, 24, 25].map(n => x.renderPage(n, 900).then(b => { b.close(); order.push(n); }));
-    await new Promise(r => setTimeout(r, 40));
+    const order = [], old = Array.from({ length: 40 }, (_, i) => 100 + i).map(n => x.renderPage(n, 900).then(b => { b.close(); order.push(n); }));
+    await new Promise(r => setTimeout(r, 30));
     await Promise.all([...old, ...[40, 41].map(n => x.renderPage(n, 900).then(b => { b.close(); order.push(n); }))]);
     const late = x.renderPage(50, 2000).then(() => 'done', e => e.name); x.dispose();
     return { first, already, order, late: await late };
   }, (await put(f, 'long.pdf', F.long)).id);
   ok(ab.first[0] === 'done' && ab.first[11] === 'done' && ab.first.slice(1, 11).every(x => x === 'AbortError'), 'aborted pages reject with AbortError', ab.first.join());
   ok(ab.already?.name === 'AbortError' && ab.late === 'AbortError', 'aborted before start, disposed mid-render');
-  ok(Math.max(ab.order.indexOf(40), ab.order.indexOf(41)) < 7, 'newer request overtakes older ones', ab.order.join());
+  ok(Math.max(ab.order.indexOf(40), ab.order.indexOf(41)) < 38, 'newer request overtakes older ones', ab.order.indexOf(40));
 
   const errs = {};
   for (const [n, b] of [['locked', F.locked], ['empty', F.empty], ['corrupt', F.corrupt], ['zero', Buffer.alloc(0)]]) errs[n] = await put(f, n + '.pdf', b);
@@ -201,13 +204,25 @@ try {
   if (want('blocked')) {
     console.log('\nstorage blocked');
     const w = await serve(site.dir, CSP(true));
-    const s = await open(`${w.url}/library-test.html?view=test`, { init: () => { for (const k of ['indexedDB', 'localStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('denied', 'SecurityError'); } }); } });
+    const s = await open(`${w.url}/library-test.html?view=test`, { init: () => { for (const k of ['indexedDB', 'localStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('denied', 'SecurityError'); } }); Object.defineProperty(crypto, 'subtle', { value: undefined }); } });
     await basics(s, false); await s.close(); w.close();
+  }
+  if (want('desktop')) {
+    console.log('\nbooks bundled with the desktop app');
+    const w = await serve(site.dir, CSP(true));
+    const s = await open(`${w.url}/library-test.html?view=test`, { init: `(() => { const b = k => Uint8Array.from(atob(k), c => c.charCodeAt(0)); let n = +(sessionStorage.n ?? 0); window.hearthDesktop = { starterBooks: async () => { sessionStorage.n = ++n; return [{ name: 'blue.pdf', bytes: b('${F.colour.toString('base64')}') }, { name: 'bad.pdf', bytes: b('${F.corrupt.toString('base64')}') }, { name: 'essay.pdf', bytes: b('${F.plain.toString('base64')}') }]; } }; })()` });
+    const state = () => s.f.evaluate(() => [T.lib.list().filter(b => b.kind === 'pdf').map(b => `${b.title}:${b.starter}`).join(), T.lib.list().length, sessionStorage.n].join('|'));
+    const first = await state(); ok(first === 'The Blue Book:true,Essay Final:true|7|1', 'join the shelf on first start; a bad one is skipped', first);
+    await s.f.evaluate(() => T.lib.remove(T.lib.list().find(b => b.title === 'The Blue Book').id)); await s.p.reload(); await s.f.waitForFunction(() => window.__ready && window.T);
+    const second = await state(); ok(second === 'Essay Final:true|6|1', 'are not asked for again, and stay removed', second);
+    const twin = await s.f.evaluate(async b => { const f = () => new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'x.pdf'); const [p, q] = await Promise.all([T.lib.importFile(f()), T.lib.importFile(f())]); return [p.id === q.id, T.lib.list().length].join(); }, F.jpx.toString('base64'));
+    ok(twin === 'true,7', 'the same file dropped twice at once is one book', twin);
+    await s.close(); w.close();
   }
   if (want('sandbox')) {
     console.log('\nopaque-origin frame');
     const w = await serve(site.dir, CSP(true)); const s = await open(`${w.url}/frame.html`, { frame: true });
-    await basics(s, false); console.log('       workers:', s.p.workers().map(x => x.url().slice(0, 30)).join() || 'none (main thread)'); if (s.log.length) console.log('       console:', [...new Set(s.log)].slice(0, 6)); await s.close(); w.close();
+    await basics(s, false); await workers(s); if (s.log.length) console.log('       console:', [...new Set(s.log)].slice(0, 6)); await s.close(); w.close();
   }
   if (want('nowasm')) {
     console.log('\nno WebAssembly');
@@ -217,7 +232,7 @@ try {
   if (want('single')) {
     console.log('\nsingle file on file://');
     const file = join(await make(true), 'Hearth.html'); const s = await open(`file://${file}?view=test`);
-    await basics(s, true); console.log('       workers:', s.p.workers().map(x => x.url().slice(0, 30)).join() || 'none (main thread)'); if (s.log.length) console.log('       console:', [...new Set(s.log)].slice(0, 6)); await s.close();
+    await basics(s, true); await workers(s); if (s.log.length) console.log('       console:', [...new Set(s.log)].slice(0, 6)); await s.close();
   }
 } finally { await browser.close(); rmSync(work, { recursive: true, force: true }); }
 console.log(`\n${passed} passed, ${failed} failed`);

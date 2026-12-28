@@ -4,7 +4,7 @@ import type { ViewName } from './contracts';
 interface Shot { pos: THREE.Vector3; target: THREE.Vector3; /** Horizontal half-width in metres that must stay visible at the target. */ halfWidth: number; }
 
 const SHOTS: Record<ViewName, Shot> = {
-  home: { pos: new THREE.Vector3(0.35, 1.38, 4.35), target: new THREE.Vector3(0.05, 1.12, 0), halfWidth: 1.75 },
+  home: { pos: new THREE.Vector3(0.30, 1.42, 4.75), target: new THREE.Vector3(0.02, 1.0, 0), halfWidth: 1.75 },
   shelf: { pos: new THREE.Vector3(1.35, 1.55, 1.95), target: new THREE.Vector3(1.35, 1.5, 0.2), halfWidth: 0.9 },
   // Looks between hearth and bookcase so the fire burns in the margin beside the open book.
   reading: { pos: new THREE.Vector3(0.6, 1.16, 2.95), target: new THREE.Vector3(0.6, 1.02, 0), halfWidth: 0 },

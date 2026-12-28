@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mockCtx } from '../src/core/mockctx';
 import { createRoom } from '../src/room';
+import { createFire } from '../src/fire';
+import type { Fire } from '../src/core/contracts';
 
 const VIEWS: Record<string, [number[], number[]]> = {
   home: [[0.35, 1.38, 4.35], [0.05, 1.12, 0]],
@@ -22,14 +24,20 @@ if (q.get('fov')) { ctx.camera.fov = Number(q.get('fov')); ctx.camera.updateProj
 if (q.get('fire')) ctx.fire.intensity = Number(q.get('fire'));
 
 const room = createRoom(ctx);
-const draw = () => { room.update(0.016); ctx.renderer.render(ctx.roomScene, ctx.camera); };
-room.ready.then(() => {
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 3.0, 0.8) }));
-  glow.position.set(-0.75, 0.4, 0.16); glow.scale.set(0.16, 0.19, 0.09);
-  ctx.roomScene.add(glow);
-  for (const w of room.candleWicks) {
-    const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5, 1.8) }));
-    c.position.copy(w); c.position.y += 0.018; c.scale.set(0.006, 0.018, 0.006); ctx.roomScene.add(c);
+let fire: Fire | null = null;
+const draw = (dt = 0.016) => { fire?.update(dt); room.update(dt); ctx.renderer.render(ctx.roomScene, ctx.camera); };
+room.ready.then(async () => {
+  if (q.get('standin') !== '1') {
+    fire = createFire(ctx);
+    await fire.ready;
+    fire.setCandles(room.candleWicks);
+    // Settle flames and exposure of the first frame deterministically.
+    for (let i = 0; i < 60; i++) { ctx.time += 1 / 30; fire.update(1 / 30); }
+    if (q.get('steady') !== '0') { const u = fire.update.bind(fire); fire.update = (dt) => { u(dt); ctx.fire.intensity = Number(q.get('fire') ?? 1); }; }
+  } else {
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 3.0, 0.8) }));
+    glow.position.set(-0.75, 0.4, 0.16); glow.scale.set(0.16, 0.19, 0.09);
+    ctx.roomScene.add(glow);
   }
   ctx.renderer.info.autoReset = false; ctx.renderer.info.reset();
   draw();

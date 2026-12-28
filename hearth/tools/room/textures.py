@@ -24,7 +24,7 @@ def save(name, arr, q):
 TILES = {
   'stone':   dict(src='rustic_stone_wall_02', size=2048, sat=.85, mean=.20, tint=(1.04, 1, .95), ao=.75, contrast=1.05),
   'dressed': dict(src='worn_rock_natural_01', size=2048, sat=.45, mean=.20, tint=(1.03, 1, .95), ao=.8, contrast=1.5),
-  'brick':   dict(src='red_brick_03', size=2048, sat=.8, mean=.11, tint=(1.05, 1, .95), ao=.8, contrast=1.1),
+  'brick':   dict(src='red_brick_03', size=1024, sat=.8, mean=.11, tint=(1.05, 1, .95), ao=.8, contrast=1.1),
   'plaster': dict(src='painted_plaster_wall', size=1024, sat=.6, mean=.24, tint=(1.22, .98, .72), ao=.6, contrast=1.5),
   'oak':     dict(src='oak_veneer_01', size=2048, sat=.9, mean=.20, tint=(1.10, .98, .82), ao=.8, contrast=1.35),
   'beam':    dict(src='rough_wood', size=1024, sat=1.0, mean=.13, tint=(1.45, 1.0, .62), ao=.9, contrast=1.15),
@@ -43,7 +43,7 @@ PROPS = {
   'vintage_oil_lamp': dict(m='vintage_oil_lamp', size=1024),
   'wicker_basket_01': dict(m='wicker_basket_01', size=1024),
   'tea_set_01': dict(m='tea_set_01', size=1024),
-  'round_wooden_table_01': dict(m='round_wooden_table_01', size=1024),
+  'round_wooden_table_01': dict(m='round_wooden_table_01', size=1024, sat=.72, mean=.075, contrast=1.1),
   'side_table_tall_01': dict(m='side_table_tall_01', size=512),
   'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024),
   'fancy_picture_frame_01': dict(m='fancy_picture_frame_01', size=512),
@@ -55,8 +55,6 @@ PROPS = {
   'antique_ceramic_vase_01': dict(m='antique_ceramic_vase_01', size=1024),
   'potted_plant_02_pot': dict(m='potted_plant_02', size=512),
   'potted_plant_02_leaves': dict(m='potted_plant_02', size=1024),
-  'throw_pillows_01': dict(m='throw_pillows_01', size=1024),
-  'dead_tree_trunk': dict(m='dead_tree_trunk', size=1024),
 }
 
 def grade(a, sat=1, mean=None, tint=(1, 1, 1), contrast=1, **_):

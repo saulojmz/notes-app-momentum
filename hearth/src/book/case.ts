@@ -44,7 +44,7 @@ export const lightUniforms = () => ({
   uGlowPos: { value: new THREE.Vector3() }, uGlowCol: { value: new THREE.Color() },
   uLampPos: { value: SHELF_LIGHT.lampPosition.clone() }, uLampCol: { value: new THREE.Color() },
   uAmbWarm: { value: SHELF_LIGHT.ambientWarm.clone() }, uAmbCool: { value: SHELF_LIGHT.ambientCool.clone() },
-  uKeyCol: { value: new THREE.Color() }, uFill: { value: 0 },
+  uKeyCol: { value: new THREE.Color() }, uFill: { value: 0 }, uSeat: { value: 0 },
 });
 export type LightUniforms = ReturnType<typeof lightUniforms>;
 
@@ -85,7 +85,7 @@ vec3 clearcoatRadiance = vec3(0.0);
 
 const PARS = /* glsl */`
 uniform vec3 uGlowPos, uGlowCol, uLampPos, uLampCol, uAmbWarm, uAmbCool, uKeyCol, uKeyDir;
-uniform float uFill, uVisible;
+uniform float uFill, uVisible, uSeat;
 varying vec3 vWorldS;
 float sAO = 1.0;
 `;
@@ -102,7 +102,9 @@ export function litMaterial(m: THREE.MeshStandardMaterial, lights: LightUniforms
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <clipping_planes_fragment>', 'if (uVisible < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uVisible) discard;')
       .replace('#include <lights_fragment_begin>', LIGHTS)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= sAO; reflectedLight.indirectSpecular *= sAO; reflectedLight.directDiffuse *= mix(1.0, sAO, 0.6);');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= sAO; reflectedLight.indirectSpecular *= sAO; reflectedLight.directDiffuse *= mix(1.0, sAO, 0.6);\n'
+        // In its slot the book is in the case's shade, and the face it rests on is hidden by the shelf the overlay cannot see.
+        + '{ float seat = mix(1.0, 0.88 * smoothstep(-0.8, -0.3, wN.y), uSeat); reflectedLight.directDiffuse *= seat; reflectedLight.directSpecular *= seat; reflectedLight.indirectDiffuse *= seat; reflectedLight.indirectSpecular *= seat; }');
     if (edit) edit(s);
     // Thin cloth is always shaded from the side you see, whatever its winding.
     else s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'dot(vNormal, vViewPosition) > 0.0 ? 1.0 : -1.0'));
@@ -120,7 +122,7 @@ const SURFACE = /* glsl */`
   sRough = 0.8; sMetal = 0.0; sDetail = vec2(0.0);
   if (part == ${PART.headband}) {
     float k = smoothstep(-0.25, 0.25, sin(vLocal.z * 2600.0));
-    base = mix(uBandA, uBandB, k); sRough = 0.65; sAO *= 0.75;
+    base = mix(uBandA, uBandB, k) * uBand; sRough = 0.65; sAO *= 0.75;
   } else if (part == ${PART.lining}) {
     base = vec3(0.50, 0.44, 0.34); sAO *= 0.4;
   } else {
@@ -128,7 +130,7 @@ const SURFACE = /* glsl */`
     vec2 uv = mix(vec2(front > 0.5 ? vLocal.x : -vLocal.x, vLocal.y), vec2(vLocal.z, vLocal.y), isSpine) + uSeed * vec2(3.7, 7.3);
     float tile = uSurf == 0 ? 0.062 : uSurf == 1 ? 0.10 : uSurf == 2 ? 0.085 : 0.06;
     vec3 tx = texture(uSurface, vec3(uv / tile, float(uSurf))).rgb;
-    float amt = uSurf == 0 ? 0.85 : uSurf == 1 ? 0.75 : uSurf == 2 ? 0.8 : 0.5, flatness = 1.0 - smoothstep(0.35, 0.8, abs(oN.y));
+    float amt = uSurf == 0 ? 1.25 : uSurf == 1 ? 1.15 : uSurf == 2 ? 1.0 : 0.6, flatness = 1.0 - smoothstep(0.35, 0.8, abs(oN.y));
     sDetail = (tx.xy - 0.502) * 2.0 * amt * flatness;
     float cav = tx.z / 0.588; bool leather = uSurf > 1;
     sRough = (uSurf == 0 ? 0.86 : uSurf == 1 ? 0.80 : uSurf == 2 ? 0.52 : 0.43) * mix(1.0, cav, 0.35);
@@ -147,13 +149,15 @@ const SURFACE = /* glsl */`
       vec3 kx = texture(uSpine, m + vec2(uSpineTexel.x, 0.0)).rgb - texture(uSpine, m - vec2(uSpineTexel.x, 0.0)).rgb;
       vec3 ky = texture(uSpine, m - vec2(0.0, uSpineTexel.y)).rgb - texture(uSpine, m + vec2(0.0, uSpineTexel.y)).rgb;
       float mpt = uDims.y * uSpineTexel.y;
-      vec2 slope = vec2(kx.b, ky.b) * 0.0024 - vec2(kx.r, ky.r) * 0.00016 + vec2(kx.g, ky.g) * 0.0002;
+      vec2 slope = vec2(kx.b, ky.b) * 0.0042 - vec2(kx.r, ky.r) * 0.00016 + vec2(kx.g, ky.g) * 0.0002;
       sDetail = sDetail * mix(1.0, 0.45, k.r) - slope / (2.0 * mpt);
       float onLabel = smoothstep(0.3, 0.7, k.g), foil = mix(uFoil.x, uFoil.y, onLabel);
       base = mix(base, uLabel * mix(0.85, 1.1, mottled), k.g);
       if (k.g > 0.02) sRough = mix(sRough, 0.5, k.g);
-      float take = k.r * mix(1.0, smoothstep(0.05, 0.40, n2(uv * 420.0) * 0.55 + cav * 0.45), 0.42 * foil);
-      base = mix(base, mix(uInkCol, uLabelInk, onLabel), take);
+      vec3 inkC = mix(uInkCol, uLabelInk, onLabel);
+      float cover = dot(inkC, vec3(0.33)) < dot(base, vec3(0.33)) ? pow(k.r, 0.5) : smoothstep(0.0, 0.82, k.r);
+      float take = cover * mix(1.0, smoothstep(0.05, 0.40, n2(uv * 420.0) * 0.55 + cav * 0.45), 0.42 * foil);
+      base = mix(base, inkC, take);
       sMetal = take * foil * ${f(FOIL_METALNESS)};
       sRough = mix(sRough, mix(0.7, ${f(FOIL_ROUGHNESS)} + 0.12 * n2(uv * 90.0), foil), take);
     } else {
@@ -175,7 +179,7 @@ const SURFACE = /* glsl */`
 
 const CASE_PARS = /* glsl */`
 uniform vec3 uDims, uAccent, uInkCol, uLabel, uLabelInk, uBandA, uBandB; uniform vec2 uFoil, uSpineTexel;
-uniform float uSeed, uHasArt; uniform int uSurf;
+uniform float uSeed, uHasArt, uBand; uniform int uSurf;
 uniform highp sampler2DArray uSurface; uniform sampler2D uSpine, uArt;
 varying vec3 vLocal; varying vec3 vObjN; varying float vPart; varying vec3 vUpV;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -193,6 +197,7 @@ export class BookCase {
   private u: Record<string, THREE.IUniform>;
   private owned: THREE.Texture[] = [];
   private version = -1;
+  private solid: number;
   private gone = false;
 
   constructor(private record: BookRecord, private dims: BookDims, private d: CaseDims, lights: LightUniforms, shared: Shared, private aniso: number) {
@@ -200,7 +205,7 @@ export class BookCase {
     const src = createBookGeometry();
     const p = src.getAttribute('position'), c = src.getAttribute('aCoef'), n = src.getAttribute('normal'), part = src.getAttribute('aPart');
     const { W, H, T } = d;
-    const P: number[] = [], N: number[] = [], A: number[] = [], idx: number[] = [];
+    const P: number[] = [], N: number[] = [], A: number[] = [], idx: number[] = [], stub: number[] = [];
     for (let i = 0; i < p.count; i++) {
       P.push(p.getX(i) + c.getX(i) * W + c.getW(i) * T, p.getY(i) + c.getY(i) * H, p.getZ(i) + c.getZ(i) * T);
       N.push(n.getX(i), n.getY(i), n.getZ(i)); A.push(part.getX(i));
@@ -213,7 +218,11 @@ export class BookCase {
       if (p0 === PART.pages) return false;
       return p0 !== PART.lining || [0, 1, 2].some(k => P[si.getX(i + k) * 3] < hingeIn);
     };
-    for (let i = 0; i < si.count; i += 3) if (keep(i)) idx.push(si.getX(i), si.getX(i + 1), si.getX(i + 2));
+    const buried = (i: number) => {
+      const v = [0, 1, 2].map(k => si.getX(i + k)), board = v.filter(k => P[k * 3] >= hingeIn).length;
+      return (board > 0 && board < 3) || v.some(k => A[k] === PART.lining || A[k] === PART.headband);
+    };
+    for (let i = 0; i < si.count; i += 3) if (keep(i)) (buried(i) ? stub : idx).push(si.getX(i), si.getX(i + 1), si.getX(i + 2));
     src.dispose();
     // Inner faces of the boards.
     const x0 = -W / 2 + CASE.bulge * T + CASE.hingeAt + CASE.hingeWidth / 2, e = 0.0004;
@@ -222,6 +231,7 @@ export class BookCase {
       for (const [x, y] of [[x0, -H / 2 + e], [W / 2, -H / 2 + e], [W / 2, H / 2 - e], [x0, H / 2 - e]]) { P.push(x, y, z); N.push(0, 0, -s); A.push(INSIDE); }
       s < 0 ? idx.push(b, b + 1, b + 2, b, b + 2, b + 3) : idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }
+    this.solid = idx.length; idx.push(...stub);
     this.closed = new Float32Array(P); this.closedN = new Float32Array(N);
     this.skin = new Uint8Array(P.length / 3);
     for (let i = 0; i < this.skin.length; i++) this.skin[i] = P[i * 3] >= hingeIn ? (P[i * 3 + 2] > 0 ? 1 : 2) : 0;
@@ -239,7 +249,7 @@ export class BookCase {
       uLabel: { value: col(st.label ?? st.accent) }, uLabelInk: { value: col(st.labelInk) },
       uBandA: { value: col(st.band[0]) }, uBandB: { value: col(st.band[1]) },
       uFoil: { value: new THREE.Vector2(st.foil ? 1 : 0, st.labelFoil ? 1 : 0) }, uSpineTexel: { value: new THREE.Vector2(1, 1) },
-      uSeed: { value: st.seed }, uHasArt: { value: 0 }, uSurf: { value: 0 },
+      uSeed: { value: st.seed }, uHasArt: { value: 0 }, uBand: { value: 1 }, uSurf: { value: 0 },
       uSurface: { value: flatSurface }, uSpine: { value: null }, uArt: { value: null },
     };
     const blank = new THREE.DataTexture(new Uint8Array([0, 0, 128, 255]), 1, 1); blank.needsUpdate = true;
@@ -299,6 +309,10 @@ export class BookCase {
     const lX = -hx - hingeL, lZ = -tl - board + dip;
     const lx = lX * cb + lZ * sb, lz = -lX * sb + lZ * cb - dip;
     const cx = lx - rx, cz = lz - rz, len = Math.hypot(cx, cz) || 1, ux = cx / len, uz = cz / len, ox = -uz, oz = ux;
+    // Linings, bands and the walls of the hinge are buried once the book lies open. The walls turn exactly edge-on at
+    // mid-book, where the depth of such a sliver extrapolates through the page.
+    this.geo.setDrawRange(0, open > 0.9 ? this.solid : Infinity);
+    this.u.uBand.value = mix(1, 0.22, open);
     const flat = mix(1, 0.55, open), hingeX = hx + crest - W / 2;
     for (let i = 0, k = 0; i < this.skin.length; i++, k += 3) {
       const X = C[k], Y = C[k + 1], Z = C[k + 2], nx = CN[k], ny = CN[k + 1], nz = CN[k + 2];

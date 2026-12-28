@@ -16,6 +16,8 @@ export interface PagedShelf extends Shelf {
   readonly page: number;
   setPage(page: number): void;
   onPage(cb: (page: number, pageCount: number) => void): () => void;
+  /** What the instance buffer really shows on the current page, for tests: scale is 0 when hidden. */
+  inspect(): { id: string; scale: number; position: [number, number, number] }[];
 }
 
 interface Body {
@@ -188,9 +190,14 @@ export function createShelf(ctx: Ctx): PagedShelf {
       props.geometry = shadowProps.geometry = buildProps(slots, decor);
       props.visible = shadowProps.visible = slots.length > 0;
     }
-    catcher.update(order.map((b) => b.place), slots);
+    grounded();
     shadowDirty = true; animating = true;
     if (previous !== page) for (const cb of pageListeners) cb(page, layout.pages);
+  }
+
+  /** Contact shadows only under books that are actually standing there. */
+  function grounded() {
+    if (layout) catcher.update(order.filter((b) => !b.taken).map((b) => b.place), layout.props.filter((p) => p.page === page));
   }
 
   function setPage(p: number) {
@@ -220,7 +227,7 @@ export function createShelf(ctx: Ctx): PagedShelf {
     const mine = ++job;
     await ready;
     if (disposed || mine !== job) return;
-    const next = computeLayout(books, decor?.sizes ?? [], first ? undefined : layout?.rowOf);
+    const next = computeLayout(books, decor?.sizes ?? [], first ? undefined : layout?.state);
     const visible = new Set<number>([Math.min(page, next.pages - 1)]);
     if (first) {
       // Open on the page holding whatever was read last.
@@ -255,7 +262,7 @@ export function createShelf(ctx: Ctx): PagedShelf {
     const wasFirst = first;
     first = false;
     rebuildPage(wasFirst ? -1 : page);
-    for (const id of pendingArrivals) { const b = bodies.get(id); if (b) { arrive(b); pendingArrivals.delete(id); } }
+    for (const id of pendingArrivals) { const b = bodies.get(id); if (b) { if (!b.taken) arrive(b); pendingArrivals.delete(id); } }
   }
 
   function arrive(b: Body) {
@@ -298,7 +305,7 @@ export function createShelf(ctx: Ctx): PagedShelf {
         }
       }
     }
-    if (b.glint > 0) { busy = true; b.glint += dt / 0.95; if (b.glint >= 1) b.glint = 0; data[(b.slot * INSTANCE_TEXELS + 8) * 4 + 3] = b.glint; if (b.slot >= 0) dataTex.needsUpdate = true; }
+    if (b.glint > 0) { busy = true; b.glint += dt / 0.95; if (b.glint >= 1) b.glint = 0; if (b.slot >= 0) { data[(b.slot * INSTANCE_TEXELS + 8) * 4 + 3] = b.glint; dataTex.needsUpdate = true; } }
 
     const to = b.place.id === activeId() && b.move === 'none' && !b.taken ? 1 : 0;
     if (ctx.reducedMotion) {
@@ -373,6 +380,10 @@ export function createShelf(ctx: Ctx): PagedShelf {
     setPage,
     onPage(cb) { pageListeners.add(cb); return () => pageListeners.delete(cb); },
     setBooks,
+    inspect() {
+      const m = new THREE.Matrix4();
+      return order.map((b) => { mesh.getMatrixAt(b.slot, m); const e = m.elements; return { id: b.rec.id, scale: Math.hypot(e[0], e[1], e[2]), position: [e[12], e[13], e[14]] }; });
+    },
     pointer(ndc) {
       const id = ndc ? pick(ndc) : null;
       if (id !== hovered) { hovered = id; retarget(); }
@@ -393,7 +404,7 @@ export function createShelf(ctx: Ctx): PagedShelf {
       settle(b);
       if (hovered === id) hovered = null;
       if (focused === id) focused = null;
-      retarget();
+      grounded(); retarget();
       return out;
     },
     slotPose(id) {
@@ -403,13 +414,13 @@ export function createShelf(ctx: Ctx): PagedShelf {
     put(id) {
       const b = bodies.get(id);
       if (!b || !b.taken) return;
-      b.taken = false; settle(b);
+      b.taken = false; settle(b); grounded();
       if (!ctx.reducedMotion) nudge(b, 0.9);
       animating = true;
     },
     celebrate(id) {
       const b = bodies.get(id);
-      if (b) arrive(b); else pendingArrivals.add(id);
+      if (!b) pendingArrivals.add(id); else if (!b.taken) arrive(b);
     },
     labelAnchor(id) {
       const b = bodies.get(id);
@@ -436,7 +447,9 @@ export function createShelf(ctx: Ctx): PagedShelf {
         for (const b of order) {
           let moved = false;
           for (let i = 0; i < n; i++) moved = step(b, h / n) || moved;
-          if (moved || shadowDirty) { pose(b); busy = busy || moved; }
+          // Unconditional: taking, returning or settling a book changes its matrix without any motion.
+          pose(b);
+          busy = busy || moved;
         }
         mesh.instanceMatrix.needsUpdate = true;
         shadowDirty = true; animating = busy;

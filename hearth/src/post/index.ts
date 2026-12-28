@@ -103,7 +103,7 @@ export function createPipeline(ctx: Ctx): PostPipeline {
   const mResolve = pass(S.RESOLVE, {
     tColor: u(null), tDepth: u(null), tAo: u(null), uNearFar: nearFar,
     uAo: u(new THREE.Vector3()), uAoProtect: u(new THREE.Vector2()), uCoc: u(new THREE.Vector3()), uDebugAo: u(0),
-  }, { AA_THRESHOLD: '0.05' });
+  });
   const mWork = pass(S.DOWN_WORK, { tMap: u(null), uTexel: u(new THREE.Vector2()) });
   const mBright = pass(S.BLOOM_DOWN, { tMap: u(null), uTexel: u(new THREE.Vector2()), uThreshold: u(new THREE.Vector2()) }, { FIRST: 1 });
   const mDown = pass(S.BLOOM_DOWN, { tMap: u(null), uTexel: u(new THREE.Vector2()), uThreshold: u(new THREE.Vector2()) });
@@ -243,7 +243,7 @@ export function createPipeline(ctx: Ctx): PostPipeline {
     const dist = fwd.z < -0.2 ? Math.min(Math.max((camera.position.z - 0.25) / -fwd.z, 0.4), 6) : 4;
     const r = mResolve.uniforms;
     r.tColor.value = set.color.texture; r.tDepth.value = depth; r.tAo.value = set.ao.texture;
-    r.uAo.value.set(t.aoIntensity, t.aoPower, 0);
+    r.uAo.value.set(t.aoIntensity, t.aoPower, t.microContrast);
     r.uAoProtect.value.set(t.aoProtectLo, t.aoProtectHi);
     r.uCoc.value.set(t.homeDof * (1 - focus), 1 / dist, t.focusRadius * focus);
     r.uDebugAo.value = t.debug === 'ao' ? 1 : 0;

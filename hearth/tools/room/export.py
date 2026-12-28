@@ -4,6 +4,7 @@ import numpy as np
 from lib import H, TEX, CACHE, B2A
 SIZE = {'A': 2048, 'B': 2048}
 PAD = 2
+POS_SCALE = 5.5   # int16 positions span +-5.5 m, 0.17 mm steps
 
 def skyline(rects, S):
     """rects [(w,h)] in px, bottom-left skyline. Returns positions or None."""
@@ -61,7 +62,7 @@ def blender_material(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; bs = N['Principled BSDF']
     if name == 'vintage_oil_lamp_glass': bs.inputs['Transmission Weight'].default_value = 1; bs.inputs['Roughness'].default_value = .03; return m
     col = N.new('ShaderNodeVertexColor'); col.layer_name = 'tint'; mix = N.new('ShaderNodeVectorMath'); mix.operation = 'MULTIPLY'; metal = PROPS.get(name, {}).get('metal', 0); rough = .5
-    if name in ('brass', 'iron'): bs.inputs['Roughness'].default_value = .28 if name == 'brass' else .5; bs.inputs['Metallic'].default_value = 1; L.new(col.outputs[0], bs.inputs['Base Color']); return m
+    if name in ('brass', 'iron', 'tea'): bs.inputs['Roughness'].default_value = dict(brass=.28, iron=.5, tea=.08)[name]; bs.inputs['Metallic'].default_value = name != 'tea'; L.new(col.outputs[0], bs.inputs['Base Color']); return m
     uv = N.new('ShaderNodeUVMap'); uv.uv_map = 'UVMap'
     def img(suf, data):
         t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{TEX}/{name}_{suf}.webp', check_existing=True); t.image.colorspace_settings.name = 'Non-Color' if data else 'sRGB'; L.new(uv.outputs[0], t.inputs[0]); return t
@@ -102,16 +103,17 @@ def write_glb(parts, meta, path):
         A = np.concatenate(V)
         pos = A[:, :3].astype(np.float32)
         nq = np.round(A[:, 3:6] / np.maximum(np.linalg.norm(A[:, 3:6], axis=1, keepdims=True), 1e-6) * 127).astype(np.int8)
-        lm = np.round(np.clip(A[:, 8:10], 0, 1) * 65535).astype(np.uint16); tint = np.round(np.clip(A[:, 10:13] / 2, 0, 1) * 65535).astype(np.uint16); uv = np.round(A[:, 6:8] * 8192) / 8192
+        lm = np.round(np.clip(A[:, 8:10], 0, 1) * 65535).astype(np.uint16); tint = np.round(np.sqrt(np.clip(A[:, 10:13] / 2, 0, 1)) * 255).astype(np.uint8); uv = np.round(A[:, 6:8] * 8192) / 8192
         key = np.concatenate([np.round(pos * 20000).astype(np.int64), nq, np.round(uv * 8192).astype(np.int64), lm, tint], 1); key = np.ascontiguousarray(key).view(np.dtype((np.void, key.dtype.itemsize * key.shape[1]))).ravel()
         _, first, inv = np.unique(key, return_index=True, return_inverse=True)
         # keep original order for vertex-cache locality
         rank = np.argsort(first); remap = np.empty_like(rank); remap[rank] = np.arange(len(rank)); idx = remap[inv.ravel()]; first = first[rank]
         t = idx.reshape(-1, 3); t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]; idx = t.ravel(); nv = len(first)
-        at = dict(POSITION=add(pos[first], 5126, 'VEC3', 34962, mm=True), NORMAL=add(np.concatenate([nq[first], np.zeros((nv, 1), np.int8)], 1), 5120, 'VEC3', 34962, True),
-                  TEXCOORD_0=add(uv[first].astype(np.float32), 5126, 'VEC2', 34962), TEXCOORD_1=add(lm[first], 5123, 'VEC2', 34962, True), COLOR_0=add(np.concatenate([tint[first], np.full((nv, 1), 65535, np.uint16)], 1), 5123, 'VEC4', 34962, True))
+        pq = np.concatenate([np.round(pos[first] / POS_SCALE * 32767).astype(np.int16), np.zeros((nv, 1), np.int16)], 1)
+        at = dict(POSITION=add(pq, 5122, 'VEC3', 34962, True, mm=True), NORMAL=add(np.concatenate([nq[first], np.zeros((nv, 1), np.int8)], 1), 5120, 'VEC3', 34962, True),
+                  TEXCOORD_0=add(uv[first].astype(np.float32), 5126, 'VEC2', 34962), TEXCOORD_1=add(lm[first], 5123, 'VEC2', 34962, True), COLOR_0=add(np.concatenate([tint[first], np.full((nv, 1), 255, np.uint8)], 1), 5121, 'VEC4', 34962, True))
         ia = add(idx.astype(np.uint16 if nv < 65535 else np.uint32), 5123 if nv < 65535 else 5125, 'SCALAR', 34963)
-        mats.append(dict(name=mat)); meshes.append(dict(name=f'{mat}|{atlas}', primitives=[dict(attributes=at, indices=ia, material=len(mats) - 1)])); nodes.append(dict(name=f'{mat}|{atlas}', mesh=len(meshes) - 1)); stats[f'{mat}|{atlas}'] = (len(idx) // 3, nv)
+        mats.append(dict(name=mat)); meshes.append(dict(name=f'{mat}|{atlas}', primitives=[dict(attributes=at, indices=ia, material=len(mats) - 1)])); nodes.append(dict(name=f'{mat}|{atlas}', scale=[POS_SCALE] * 3, mesh=len(meshes) - 1)); stats[f'{mat}|{atlas}'] = (len(idx) // 3, nv)
     js = dict(asset=dict(version='2.0', generator='hearth room'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=list(range(len(nodes))), extras=meta)], nodes=nodes, meshes=meshes, materials=mats, accessors=acc, bufferViews=views, buffers=[dict(byteLength=off)])
     j = json.dumps(js, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); B = b''.join(bins)
     open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(B)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(B), 0x004E4942) + B)
@@ -119,10 +121,11 @@ def write_glb(parts, meta, path):
     print('total', sum(v[0] for v in stats.values()), 'tris', len(stats), 'meshes', os.path.getsize(path) / 1e6, 'MB')
 
 def finish(parts, meta):
+    os.makedirs(f'{CACHE}/stage', exist_ok=True)  # published together with matching lightmaps by lightmaps.py
     PROPS.update(json.load(open(f'{CACHE}/props.json'))); meta['props'] = {o['mat']: PROPS[o['mat']] for o in parts if o['mat'] in PROPS}
     for a in SIZE: pack([o for o in parts if o['atlas'] == a], a)
     for o in parts:
         o.data.materials.clear(); o.data.materials.append(blender_material(o['mat']))
         for p in o.data.polygons: p.material_index = 0
-    write_glb(parts, {k: v for k, v in meta.items() if k != 'flip'}, f'{H}/public/assets/room/room.glb')
+    write_glb(parts, {k: v for k, v in meta.items() if k != 'flip'}, f'{CACHE}/stage/room.glb')
     bpy.context.scene['meta'] = json.dumps(meta); bpy.ops.wm.save_as_mainfile(filepath=f'{CACHE}/room.blend', check_existing=False)

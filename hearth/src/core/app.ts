@@ -170,6 +170,8 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     let taken = false;
     try {
       const next = await library.open(id);
+      // Cover art and lettering must be decoded before the shelf copy disappears.
+      await reader.prepare(next);
       clearHover();
       const pose = shelf.take(id);
       if (!pose) throw new Error('That book could not be found on the shelf.');
@@ -343,7 +345,11 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     const forward = wheelAcc > 0; wheelAcc = 0; wheelLock = now + 260;
     if (view === 'reading') forward ? reader.next() : reader.prev();
     else if (view === 'home' && !forward) setView('shelf');
-    else if (view === 'shelf' && forward) setView('home');
+    else if (view === 'shelf') {
+      const p = shelf.page + (forward ? 1 : -1);
+      if (p >= 0 && p < shelf.pageCount) shelf.setPage(p);
+      else if (forward) setView('home');
+    }
   }, { passive: false });
 
   function updateHover(): void {
@@ -451,8 +457,9 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     void importFiles(files.map(f => new File([f.bytes as BlobPart], f.name, { type: 'application/pdf' })));
   });
   (['stoke', 'paperWarmth', 'reducedMotion'] as const).forEach(applySetting);
-  // Two frames behind the curtain compile shaders and upload textures before anyone is watching.
+  // Compile shaders and upload textures behind the curtain, before anyone is watching.
   director.update(0.016, 0, true);
+  await pipeline.warmup();
   step(0.016); step(0.016);
   ui.setLoading(1);
   ui.setReady();
