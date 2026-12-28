@@ -10,6 +10,7 @@ K, M = 300., 12.
 FIRE_GAIN, FIRE_SAT, FIRE_KNEE = 48.0, .88, 3.0
 SHIP = dict(A=2048, B=1536)
 MIX = dict(practical=1.0, fill=.62, moon=2.2)
+SAT = dict(practical=.80, fill=.88, moon=1.0)   # eyes adapt: pure 1900 K light turns the green joinery brown
 FILL_TO_FIRE = np.array([.62, .50, .42])   # part of the room fill breathes with the fire
 
 def oidn():
@@ -49,7 +50,7 @@ if __name__ == '__main__':
         for g in ('fire', *MIX):
             src = f'{B}/{g}_{at}.npy'; dst = f'{B}/{g}_{at}.dn.npy'
             if '--raw' in sys.argv or not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src): np.save(dst, np.maximum(clean(np.load(src), dn), 0).astype(np.float32))
-            c[g] = np.load(dst)
+            c[g] = np.load(dst); q = (c[g] @ w)[..., None]; c[g] = (q + (c[g] - q) * SAT.get(g, 1)).astype(np.float32)
         l = (c['fire'] @ w)[..., None]; f = (l + (c['fire'] - l) * FIRE_SAT) * FIRE_GAIN
         f = f / (1 + (f @ w)[..., None] / FIRE_KNEE)  # film-like shoulder inside the firebox, untouched in the room
         f += c['fill'] * FILL_TO_FIRE

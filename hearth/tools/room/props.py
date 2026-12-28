@@ -1,5 +1,5 @@
 # Executed inside build_room.py: furniture and dressing.
-OXB = (.56, .185, .125)
+OXB = (.50, .145, .095)
 def armtint(p): return (1, 1, 1)
 CH = (-1.52, 0, 1.55); CROT = math.radians(146)
 prop('ArmChair_01', CH, CROT, 1.0, tint=OXB, w=1.0)

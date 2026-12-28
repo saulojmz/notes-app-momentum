@@ -86,6 +86,8 @@ export function createReader(ctx: Ctx): BookReader {
   let done: (() => void) | null = null;
   let startSpread = 0;
   let zoom = 1, zoomTo = 1, settle = 0;
+  /** Large text: one page at a time, scaled to a comfortable measure and scrolled. `wantLarge` is the preference, `large` whether it is in force. */
+  let wantLarge = false, large = false;
   const pan = new THREE.Vector2(), panTo = new THREE.Vector2();
   /** In tall windows the camera frames one page at a time: `side` is the page looked at, `shift` −1…1 how far the view has got. */
   let single = false, side: 1 | -1 = 1, shift = 0, shiftVel = 0;
@@ -372,7 +374,7 @@ export function createReader(ctx: Ctx): BookReader {
     const wide = 2 * (W + block * 0.2);
     const byHeight = Math.max(H / (2 * tan * TUNE.fillHeight), camera.near * 4), byWidth = wide / (2 * tan * camera.aspect * TUNE.fillWidth);
     // Only worth it when a page alone comes out clearly larger, i.e. in upright windows.
-    const alone = camera.aspect < 1 && byWidth > 1.25 * Math.max(byHeight, byWidth / 2);
+    const alone = large || (camera.aspect < 1 && byWidth > 1.25 * Math.max(byHeight, byWidth / 2));
     if (alone !== single) {
       single = alone; shiftVel = 0;
       if (single) side = fitSide(target, state.left !== null ? -1 : 1);
@@ -425,7 +427,7 @@ export function createReader(ctx: Ctx): BookReader {
     lum.copy(fire.color);
     shared.uFireCol.value.set(1.0 * lum.r, 0.60 * lum.g, 0.17 * lum.b).multiplyScalar(0.85 * I * Math.min(1.3, 0.4 + 0.6 * fire.stoke));
     shared.uTint.value.set(1, mix(0.985, 0.835, warmth), mix(0.95, 0.57, warmth));
-    shared.uKeyShare.value = TUNE.keyShare; shared.uInkGamma.value = TUNE.inkGamma; shared.uShow.value = TUNE.showThrough;
+    shared.uKeyShare.value = TUNE.keyShare; shared.uInkGamma.value = TUNE.inkGamma; shared.uAcuity.value = TUNE.acuity; shared.uShow.value = TUNE.showThrough;
     shared.uCast.value = TUNE.castShadow; shared.uTrans.value = TUNE.translucency; shared.uFireDirect.value = TUNE.fireDirect; shared.uFibre.value.set(TUNE.fibreNormal, TUNE.fibreAlbedo);
     shared.uVisible.value = fade;
 
@@ -540,7 +542,7 @@ export function createReader(ctx: Ctx): BookReader {
       if (phase === 'opening' && startSpread !== target && clock > TUNE.openAt + TUNE.openSeconds * 0.62) navigate(startSpread);
       if (phase !== state.phase) {
         state.phase = phase; emit();
-        if (phase === 'reading') { heading = 0; setPages(target); done?.(); done = null; }
+        if (phase === 'reading') { heading = 0; if (wantLarge) enlarge(true); setPages(target); done?.(); done = null; }
       }
     } else if (heading < 0) {
       if (!played.close && clock < TUNE.openAt + 0.1) { played.close = true; sound('close', 0.9); }
@@ -575,7 +577,7 @@ export function createReader(ctx: Ctx): BookReader {
       book.cache.setTarget(px);
     }
     request();
-    book.cache.update(ctx.time, flights.length > 0 || heading !== 0);
+    book.cache.update(ctx.time, flights.length > 0 || heading !== 0, flights.length > 0 && state.phase === 'reading');
     draw();
     if (ghostFade > 0) {
       ghostFade = Math.max(0, ghostFade - dt / 0.22);
@@ -611,7 +613,7 @@ export function createReader(ctx: Ctx): BookReader {
     tune: TUNE,
     get cursor() { return cursor; },
     get idle() {
-      return !book || (!flights.length && !drag && heading === 0 && held === null && target === spread && ghostFade === 0 && fade === fadeTo
+      return !book || (!flights.length && !drag && heading === 0 && held === null && target === spread && shift === (single ? side : 0) && ghostFade === 0 && fade === fadeTo
         && Math.abs(zoom - zoomTo) + pan.distanceTo(panTo) <= 1e-5 && ctx.time - book.cache.lastBorn > 0.3);
     },
     state,
@@ -629,7 +631,7 @@ export function createReader(ctx: Ctx): BookReader {
       mount(b);
       fromPose = clonePose(from);
       startSpread = spreadOf(startPage);
-      single = false; shift = shiftVel = 0; side = 1;
+      single = large = false; shift = shiftVel = 0; side = 1;
       spread = target = 0; clock = 0; heading = 1; held = null;
       played.open = played.close = played.slide = false;
       zoom = zoomTo = 1; pan.set(0, 0); panTo.set(0, 0);
@@ -649,7 +651,7 @@ export function createReader(ctx: Ctx): BookReader {
       done?.(); done = null;
       fromPose = clonePose(to);
       if (drag) endDrag();
-      zoomTo = 1; panTo.set(0, 0); state.zoom = 1;
+      zoomTo = 1; panTo.set(0, 0); state.zoom = 1; large = false;
       target = current(); riffling = false;
       for (const f of flights) send(f, f.goal, 0.16 + 0.1 * Math.abs(f.goal - f.q));
       heading = -1; state.phase = 'closing';
@@ -669,6 +671,7 @@ export function createReader(ctx: Ctx): BookReader {
     setZoom(z, ndc) {
       if (!book || state.phase !== 'reading') return;
       const next = Math.max(1, Math.min(TUNE.maxZoom, z)), v = halfView();
+      if (next <= 1.01 && large) { enlarge(false); return; }
       const cx = ndc ? ndc.x * v.x : 0, cy = ndc ? ndc.y * v.y : 0, r = next / zoomTo;
       panTo.set(cx - (cx - panTo.x) * r, cy - (cy - panTo.y) * r);
       zoomTo = next; clampPan(panTo, next);
@@ -676,10 +679,16 @@ export function createReader(ctx: Ctx): BookReader {
       if (Math.abs(state.zoom - next) > 1e-4) { state.zoom = next; emit(); }
     },
     pan(dx, dy) {
-      if (!book || zoomTo <= 1) return;
+      if (!book || zoomTo <= 1) return false;
+      const was = panTo.y;
       const v = halfView();
       panTo.x += (dx / ctx.viewport.width) * 2 * v.x; panTo.y -= (dy / ctx.viewport.height) * 2 * v.y;
       clampPan(panTo, zoomTo);
+      return Math.abs(panTo.y - was) > 1e-6;
+    },
+    setLargeText(on) {
+      wantLarge = on;
+      if (book && state.phase === 'reading' && large !== on) enlarge(on);
     },
     pointerDown(ndc) {
       if (!book || state.phase !== 'reading' || zoomTo > 1.01) return false;
@@ -731,7 +740,7 @@ export function createReader(ctx: Ctx): BookReader {
     onSound(cb) { soundCbs.add(cb); return () => soundCbs.delete(cb); },
     update,
     setQuality(q: QualityTier) { book?.cache.setQuality(q); },
-    resize() { settle = 0; if (book) { place(); clampPan(panTo, zoomTo); } },
+    resize() { settle = 0; if (book) { place(); if (large) enlarge(true); else clampPan(panTo, zoomTo); } },
     dispose() {
       if (book) finish();
       if (prepared) drop(prepared);
@@ -753,6 +762,17 @@ export function createReader(ctx: Ctx): BookReader {
       stats: () => ({ ...book?.cache.stats, spread, target, flights: flights.map(f => +f.q.toFixed(3)), clock, distance, zoom, free: free.length }),
     },
   };
+
+  function enlarge(on: boolean) {
+    large = on; place();
+    // A page about two thirds of the window wide gives ~65 characters at 18-20 px on a laptop, the measure books aim for.
+    const across = (2 * pageCentre()) / (2 * halfView().x);
+    zoomTo = on ? Math.max(1.02, Math.min(TUNE.maxZoom, Math.min(TUNE.largeWidth, 1080 / ctx.viewport.width + 0.08) / across)) : 1;
+    panTo.set(0, on ? -1e3 : 0); clampPan(panTo, zoomTo);
+    if (ctx.reducedMotion) { zoom = zoomTo; pan.copy(panTo); }
+    for (const f of flights) if (f.mode === 'peek') send(f, f.goal, 0.2);
+    state.zoom = zoomTo; setPages(target); emit();
+  }
 
   function queue(d: 1 | -1) {
     if (state.phase !== 'reading') { startSpread = Math.max(0, Math.min(book!.maxSpread, startSpread + d)); side = fitSide(startSpread, d > 0 ? -1 : 1); return; }

@@ -179,7 +179,10 @@ export class Flames {
     u.uEye.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(this.inv);
     u.uFwd.value.set(0, 0, -1).transformDirection(cam.matrixWorld).transformDirection(this.inv);
     u.uNearFar.value.set(cam.near, cam.far);
-    if (!this.dirty && this.vp.equals(this.lastVP)) return;
+    // The camera eases to a stop; the last hundredths of a pixel are not worth a redraw.
+    let drift = 0;
+    for (let i = 0; i < 16; i++) drift = Math.max(drift, Math.abs(this.vp.elements[i] - this.lastVP.elements[i]));
+    if (!this.dirty && drift < 2e-5) return;
     this.lastVP.copy(this.vp);
     this.dirty = false;
     let x0 = 1, y0 = 1, x1 = -1, y1 = -1;

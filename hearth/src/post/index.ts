@@ -79,7 +79,7 @@ export function createPipeline(ctx: Ctx): PostPipeline {
 
   const tunables = defaultTunables();
   const governor = new Governor();
-  const stats = { fps: 60, suggestedDpr: ctx.viewport.dpr };
+  const stats = { fps: 60 };
 
   /* ---- fullscreen triangle ---- */
   const tri = new THREE.BufferGeometry();
@@ -162,11 +162,6 @@ export function createPipeline(ctx: Ctx): PostPipeline {
       mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1);
       m.down.setSize(mw, mh); m.up.setSize(mw, mh);
     }
-    const maxDpr = Math.min(window.devicePixelRatio || 1, 3);
-    const css = (outW * outH) / Math.max(renderer.getPixelRatio() ** 2, 1e-6);
-    const budget = Math.sqrt(tier.outputPixels / Math.max(css, 1));
-    const top = Math.min(maxDpr, Math.max(budget, Math.min(1, maxDpr)));
-    stats.suggestedDpr = Math.max(0.6, Math.round(top * governor.dprScale * 20) / 20);
     roomValid = false;
   }
 
@@ -298,7 +293,7 @@ export function createPipeline(ctx: Ctx): PostPipeline {
   function render(dt: number, capped = false): void {
     const now = performance.now();
     const reading = focus >= 0.999;
-    if (governor.tick(now, reveal >= 1 && !document.hidden && !capped, reading)) layout();
+    if (governor.tick(now, reveal >= 1 && !document.hidden && !capped)) layout();
     stats.fps = governor.fps;
 
     renderer.getDrawingBufferSize(buf);
@@ -310,14 +305,15 @@ export function createPipeline(ctx: Ctx): PostPipeline {
     renderer.getClearColor(savedClear);
     renderer.autoClear = false;
 
-    const set = reading ? small : full;
+    // Past this much blur nothing of the sharp room is left in the picture, so stop paying for it while the book flies in.
+    const soft = focus >= tunables.softRoomFrom, set = soft ? small : full;
     roomAge += dt;
     // Tolerance keeps a 60 Hz display on a clean every-other-frame cadence.
-    const due = !reading || roomWasSmall !== reading || !roomValid || roomAge >= 1 / tunables.readingRoomFps - 0.004 || cameraMoved();
+    const due = !reading || capped || roomWasSmall !== soft || !roomValid || roomAge >= 1 / tunables.readingRoomFps - 0.004 || cameraMoved();
     if (due) {
       renderRoom(set);
       lastCam.copy(ctx.camera.matrixWorld);
-      roomAge = 0; roomValid = true; roomWasSmall = reading;
+      roomAge = 0; roomValid = true; roomWasSmall = soft;
     }
 
     const hasOverlay = drawable(ctx.overlayScene);

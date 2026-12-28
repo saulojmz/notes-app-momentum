@@ -81,6 +81,7 @@ html.hearth-still, html.hearth-still * { cursor: none !important; }
 .btn-ink { background: var(--wood); }
 .btn-remove { color: #f0a08c; padding: 0 16px; }
 .btn-line { border: 1px solid var(--grain); }
+.btn-toggle[aria-pressed='true'] { background: #eadfc9; color: #1d1310; }
 .btn-ribbon[aria-pressed='true'] .icon { color: var(--ribbon); fill: var(--ribbon); }
 @media (hover: hover) {
   .btn:hover:not(:disabled) { background: var(--wood-3); } .btn:hover:not(:disabled) .icon { color: var(--text); }

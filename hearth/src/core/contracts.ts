@@ -165,7 +165,10 @@ export interface Reader extends System {
   /** Riffles several pages when far. */
   goTo(page: number): void;
   setZoom(z: number, ndc?: THREE.Vector2): void;
-  pan(dxPx: number, dyPx: number): void;
+  /** Returns false when the page was already at that end and did not scroll. */
+  pan(dxPx: number, dyPx: number): boolean;
+  /** One page at a time, scaled up for comfortable reading; remembered for the next book. */
+  setLargeText(on: boolean): void;
   /** Pointer events in NDC; return true when the reader consumed it (e.g. dragging a page corner). */
   pointerDown(ndc: THREE.Vector2): boolean;
   pointerMove(ndc: THREE.Vector2): boolean;
@@ -210,8 +213,7 @@ export interface Pipeline {
   setFocus(v: number): void;
   /** 0..1 fade from black (loading reveal). */
   setReveal(v: number): void;
-  /** Smoothed fps + whether DPR should drop; app applies it. */
-  stats: { fps: number; suggestedDpr: number };
+  stats: { fps: number };
   dispose(): void;
 }
 
@@ -226,6 +228,7 @@ export interface Settings {
   music: number;
   stoke: number;
   paperWarmth: number;
+  largeText: boolean;
   quality: QualityTier | 'auto';
   reducedMotion: boolean;
 }
@@ -240,6 +243,8 @@ export interface UIActions {
   renameBook(id: string, title: string, author: string): void;
   next(): void;
   prev(): void;
+  /** Scrolls an enlarged page by most of a screen, or turns when there is nothing left to scroll. */
+  advance(direction: 1 | -1): void;
   goToPage(page: number): void;
   setZoom(z: number): void;
   toggleBookmark(page: number): void;

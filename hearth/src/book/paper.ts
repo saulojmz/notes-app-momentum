@@ -27,6 +27,7 @@ export function sharedUniforms() {
     uKeyShare: { value: TUNE.keyShare },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
     uInkGamma: { value: TUNE.inkGamma },
+    uAcuity: { value: TUNE.acuity },
     uCast: { value: TUNE.castShadow },
     uShow: { value: TUNE.showThrough },
     uTrans: { value: TUNE.translucency },
@@ -75,13 +76,35 @@ uniform sampler2D uMapF, uMapB, uPaper, uMarble, uOccL, uOccR;
 uniform vec4 uRectF, uRectB;
 uniform vec2 uInk, uKind, uFibre, uSize, uCrowd;
 uniform vec3 uMarbleA, uMarbleB, uMarbleC, uMarbleD;
-uniform float uInkGamma, uShow, uCast, uAlpha, uSide, uLift, uFly;
+uniform float uInkGamma, uAcuity, uShow, uCast, uAlpha, uSide, uLift, uFly;
 ${LIGHT}
 vec3 printed(sampler2D m, vec4 rect, vec2 uv, float ink, float bias) {
   vec2 q = uv * rect.xy + rect.zw;
   vec3 c = texture2D(m, q, bias).rgb;
   vec2 e = step(vec2(0.0), q) * step(q, vec2(1.0));
   return mix(vec3(1.0), pow(c, vec3(uInkGamma)), ink * e.x * e.y);
+}
+/**
+ * Text-grade resampling. Trilinear filtering blends in a half-size copy of the page and averages in linear light,
+ * which leaves small type soft and thin. This integrates the full-size raster over the pixel's own footprint, as a
+ * PDF viewer's rasteriser would, in perceptual space so strokes keep their weight, then restores the last bit of
+ * acuity lost to bilinear taps.
+ */
+vec3 crisp(sampler2D m, vec4 rect, vec2 uv, float ink) {
+  vec2 q = uv * rect.xy + rect.zw, dx = dFdx(q), dy = dFdy(q);
+  if (ink <= 0.0) return vec3(1.0);
+  const vec3 ENC = vec3(1.0 / 2.2);
+  vec2 gx = dx * 0.25, gy = dy * 0.25;
+  vec3 box = vec3(0.0);
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++)
+    box += pow(textureGrad(m, q + dx * (float(i) - 1.5) * 0.25 + dy * (float(j) - 1.5) * 0.25, gx, gy).rgb, ENC);
+  box *= 0.0625;
+  vec3 ring = pow(textureGrad(m, q + dx, dx * 0.7, dy * 0.7).rgb, ENC) + pow(textureGrad(m, q - dx, dx * 0.7, dy * 0.7).rgb, ENC)
+            + pow(textureGrad(m, q + dy, dx * 0.7, dy * 0.7).rgb, ENC) + pow(textureGrad(m, q - dy, dx * 0.7, dy * 0.7).rgb, ENC);
+  vec3 c = clamp(box + (box - ring * 0.25) * uAcuity, 0.0, 1.0);
+  c = pow(c, vec3(2.2 * uInkGamma));
+  vec2 e = step(vec2(0.0), q) * step(q, vec2(1.0));
+  return mix(vec3(1.0), c, ink * e.x * e.y);
 }
 vec3 marble(vec2 uv) {
   vec3 m = texture2D(uMarble, uv * uSize / 0.16).rgb;
@@ -98,8 +121,9 @@ void main() {
   vec2 gn = (grain.xy - vec2(0.498, 0.502)) * 2.0 * uFibre.x;
   N = normalize(N + T * gn.x + B * gn.y);
 
-  vec3 f = printed(uMapF, uRectF, uvF, uInk.x, -0.7);
-  vec3 b = printed(uMapB, uRectB, uvB, uInk.y, -0.7);
+  vec3 f, b;
+  if (front) { f = crisp(uMapF, uRectF, uvF, uInk.x); b = printed(uMapB, uRectB, uvB, uInk.y, 0.0); }
+  else { b = crisp(uMapB, uRectB, uvB, uInk.y); f = printed(uMapF, uRectF, uvF, uInk.x, 0.0); }
   vec3 bBlur = printed(uMapB, uRectB, uvB, uInk.y, 2.0), fBlur = printed(uMapF, uRectF, uvF, uInk.x, 2.0);
   float kind = front ? uKind.x : uKind.y;
   vec3 ink = front ? f : b;

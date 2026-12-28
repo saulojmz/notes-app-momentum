@@ -19,6 +19,8 @@ export interface BakedParams {
   normalScale?: number;
   /** Fresnel-tinted fuzz for velvet and wool. */
   fuzz?: number;
+  /** Dielectric specular multiplier; soot and raw stone barely reflect. */
+  spec?: number;
   alphaTest?: number;
   doubleSided?: boolean;
   lm: LightmapPair;
@@ -37,6 +39,7 @@ uniform vec3 uFirePos;
 uniform float uEnvScale;
 uniform float uRoughBias;
 uniform float uFuzz;
+uniform float uSpec;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 FIRE_REST = vec3(${FIRE_REST.toArray().map((v) => v.toFixed(3)).join(', ')});
 // Lightmaps are log2(300x+1)/log2(3601).
@@ -59,6 +62,8 @@ vec3 geomN = normal;
 `;
 
 const LIGHTS = /* glsl */`
+material.specularColor *= mix(uSpec, 1.0, metalnessFactor);
+material.specularF90 *= mix(uSpec, 1.0, metalnessFactor);
 vec3 geometryPosition = -vViewPosition;
 vec3 geometryNormal = normal;
 vec3 geometryViewDir = normalize(vViewPosition);
@@ -142,7 +147,7 @@ export function bakedMaterial(p: BakedParams, u: RoomUniforms): THREE.MeshStanda
   });
   m.normalScale.setScalar(p.normalScale ?? 1);
   if (p.nr) Object.assign(((m as any).defines ??= {}), { BAKED_NR: '' });
-  const own = { tFire: { value: p.lm.fire }, tAmb: { value: p.lm.amb }, uRoughBias: { value: p.roughBias ?? 0 }, uFuzz: { value: p.fuzz ?? 0 } };
+  const own = { tFire: { value: p.lm.fire }, tAmb: { value: p.lm.amb }, uRoughBias: { value: p.roughBias ?? 0 }, uFuzz: { value: p.fuzz ?? 0 }, uSpec: { value: p.spec ?? 1 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, own);
     s.vertexShader = s.vertexShader

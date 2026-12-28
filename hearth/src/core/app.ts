@@ -33,22 +33,23 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.info.autoReset = false;
-  const maxDpr = () => Math.min(window.devicePixelRatio || 1, 2);
-  let dprCap = maxDpr();
+  /** Always the display's own: page text is only as sharp as the canvas. A slow GPU gives up room resolution instead. */
+  const displayDpr = () => Math.min(window.devicePixelRatio || 1, 3);
+  let dpr = displayDpr();
   const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 40);
   const fireState: FireState = { intensity: 1, color: new THREE.Color(1, 0.95, 0.9), position: new THREE.Vector3(-0.75, 0.42, 0.2), stoke: settings.stoke };
   const ctx: Ctx = {
     renderer, camera, roomScene: new THREE.Scene(), overlayScene: new THREE.Scene(), fire: fireState, envMap: null,
     quality: settings.quality === 'auto' ? guessQuality(renderer) : settings.quality,
     reducedMotion: settings.reducedMotion, time: 0,
-    viewport: { width: innerWidth, height: innerHeight, dpr: dprCap },
+    viewport: { width: innerWidth, height: innerHeight, dpr },
   };
   const applySize = () => {
-    ctx.viewport.width = innerWidth; ctx.viewport.height = innerHeight; ctx.viewport.dpr = dprCap;
-    renderer.setPixelRatio(dprCap);
+    dpr = displayDpr();
+    ctx.viewport.width = innerWidth; ctx.viewport.height = innerHeight; ctx.viewport.dpr = dpr;
+    renderer.setPixelRatio(dpr);
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / Math.max(1, innerHeight);
-    if (camera.view?.enabled) camera.setViewOffset(innerWidth, innerHeight, camera.view.offsetX, 0, innerWidth, innerHeight);
     camera.updateProjectionMatrix();
   };
   applySize();
@@ -69,7 +70,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     openBook: id => { void openBook(id); }, closeBook: () => { void closeBook(); },
     removeBook: id => { void library.remove(id).catch(fail); },
     renameBook: (id, title, author) => { void library.update(id, { title, author }).catch(fail); },
-    next: () => reader.next(), prev: () => reader.prev(), goToPage: p => reader.goTo(p),
+    next: () => reader.next(), prev: () => reader.prev(), advance, goToPage: p => reader.goTo(p),
     setZoom: z => reader.setZoom(z),
     toggleBookmark, search, hoverBook: id => { shelf.focusBook(id); keyboardFocus = id; },
     setting: (key, value) => { settings[key] = value; applySetting(key); saveSettings(settings); ui.setSettings({ ...settings }); },
@@ -84,9 +85,6 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   const shelf = createShelf(ctx);
   const reader = createReader(ctx);
   const pipeline = createPipeline(ctx);
-  /** Starts at the resolution this tier can afford, so no resize interrupts the opening shot. */
-  const fitDpr = () => { dprCap = Math.min(maxDpr(), pipeline.stats.suggestedDpr); };
-  fitDpr(); applySize(); pipeline.resize();
   const director = new Director(camera);
   let keyboardFocus: string | null = null;
   pipeline.setReveal(0);
@@ -106,6 +104,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
       case 'music': audio.setVolume('music', settings.music); break;
       case 'stoke': fireState.stoke = settings.stoke; break;
       case 'paperWarmth': reader.setPaperWarmth(settings.paperWarmth); break;
+      case 'largeText': reader.setLargeText(settings.largeText); break;
       case 'reducedMotion': ctx.reducedMotion = settings.reducedMotion; break;
       case 'quality': setQuality(settings.quality === 'auto' ? guessQuality(renderer) : settings.quality); break;
     }
@@ -115,7 +114,6 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     ctx.quality = q;
     for (const s of [room, fire, ambience, shelf, reader]) s.setQuality?.(q);
     pipeline.setQuality(q);
-    fitDpr();
     resize();
   }
 
@@ -236,6 +234,15 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     return closing;
   }
 
+  /** Going back through an enlarged page lands at its foot, where the eye left off. */
+  function turn(direction: 1 | -1): void {
+    if (direction > 0) reader.next();
+    else { reader.prev(); if (reader.state.zoom > 1.01) reader.pan(0, -1e6); }
+  }
+  function advance(direction: 1 | -1): void {
+    if (reader.state.zoom <= 1.01 || !reader.pan(0, -direction * innerHeight * 0.8)) turn(direction);
+  }
+
   function toggleBookmark(page: number): void {
     if (!source) return;
     const cur = library.list().find(b => b.id === source!.record.id)?.bookmarks ?? [];
@@ -348,7 +355,9 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (view === 'reading') {
       // On a phone the space above and below the page is where one taps to bring the controls back.
       const wakes = touch && (innerWidth < innerHeight || Math.abs(ndc.y) > 0.72);
-      if (reader.state.phase === 'reading' && reader.state.zoom < 1.01 && !wakes) void closeBook();
+      if (reader.state.phase !== 'reading') return;
+      if (reader.state.zoom < 1.01) { if (!wakes) void closeBook(); }
+      else if (settings.largeText && Math.abs(ndc.x) > 0.3) turn(ndc.x > 0 ? 1 : -1);
       return;
     }
     if (overFire()) { fire.poke(); audio.play('poke', 1); return; }
@@ -366,7 +375,11 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (view === 'reading') {
       toNdc(e);
       if (e.ctrlKey || e.metaKey) { reader.setZoom(reader.state.zoom * Math.exp(-dy * 0.01), ndc); return; }
-      if (reader.state.zoom > 1.01) { reader.pan(-dx, -dy); return; }
+      if (reader.state.zoom > 1.01) {
+        if (reader.pan(-dx, -dy)) { wheelAcc = 0; wheelLock = performance.now() + 220; return; }
+        // At the foot of an enlarged page a fresh, deliberate scroll turns it.
+        if (!settings.largeText || Math.abs(dx) > Math.abs(dy)) return;
+      }
     }
     // Trackpads emit long inertial tails; one gesture should turn one page.
     const now = performance.now();
@@ -374,7 +387,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     wheelAcc += Math.abs(dx) > Math.abs(dy) ? dx : dy;
     if (Math.abs(wheelAcc) < 60) return;
     const forward = wheelAcc > 0; wheelAcc = 0; wheelLock = now + 260;
-    if (view === 'reading') forward ? reader.next() : reader.prev();
+    if (view === 'reading') turn(forward ? 1 : -1);
     else if (view === 'home' && !forward) setView('shelf');
     else if (view === 'shelf') {
       const p = shelf.page + (forward ? 1 : -1);
@@ -391,7 +404,10 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     if (halfId !== id) {
       halfId = id; halfWidth = 0;
       const p = shelf.slotPose(id);
-      if (p) for (const [axis, size] of [[ahead.set(1, 0, 0), p.dims.width], [ahead.set(0, 0, 1), p.dims.thickness]] as const) halfWidth += Math.abs(axis.applyQuaternion(p.quaternion).x) * size / 2;
+      if (p) {
+        halfWidth = Math.abs(ahead.set(1, 0, 0).applyQuaternion(p.quaternion).x) * p.dims.width / 2;
+        halfWidth += Math.abs(ahead.set(0, 0, 1).applyQuaternion(p.quaternion).x) * p.dims.thickness / 2;
+      }
     }
     const px = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.2, camera.position.z - 0.32));
     return { ...a, half: halfWidth * px };
@@ -416,6 +432,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   let reveal = 0, revealTarget = 0, last = performance.now(), running = true, dprCheck = 0;
   function resize(): void {
     applySize();
+    applySlide();
     director.refit();
     pipeline.resize();
     for (const s of [room, fire, ambience, shelf, reader]) s.resize?.();
@@ -435,16 +452,20 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     last = now;
     step(dt, resting);
   }
-  // An open contents/search drawer would cover the right-hand page, so the whole view slides left to make room.
+  // An open contents/search drawer would cover the right-hand page, so the view slides left, and back if it must, to make room.
+  const DRAWER = 400;
   let slide = 0, slideTo = 0;
+  function applySlide(): void {
+    if (!slide) { if (camera.view) camera.clearViewOffset(); return; }
+    const free = innerWidth - DRAWER - 24, spread = Math.min(innerWidth * 0.95, innerHeight * 1.92 * (source?.record.aspect ?? 0.7));
+    const k = 1 + (Math.min(1, Math.max(0.6, free / spread)) - 1) * slide, w = innerWidth * k, h = innerHeight * k;
+    camera.setViewOffset(w, h, (w - innerWidth + DRAWER * slide) / 2, (h - innerHeight) / 2, innerWidth, innerHeight);
+  }
   function slideForDrawer(dt: number): void {
-    const open = view === 'reading' && innerWidth > 900 && document.querySelector('.hearth-ui.has-drawer') !== null;
-    const want = open ? Math.min(190, innerWidth * 0.13) : 0;
-    slideTo = want;
-    if (slide === want) return;
-    slide = Math.abs(want - slide) < 0.5 ? want : slide + (want - slide) * Math.min(1, dt * (ctx.reducedMotion ? 60 : 6));
-    if (slide) camera.setViewOffset(innerWidth, innerHeight, slide, 0, innerWidth, innerHeight);
-    else camera.clearViewOffset();
+    slideTo = view === 'reading' && innerWidth > 900 && document.querySelector('.hearth-ui.has-drawer') !== null ? 1 : 0;
+    if (slide === slideTo) return;
+    slide = Math.abs(slideTo - slide) < 0.003 ? slideTo : slide + (slideTo - slide) * Math.min(1, dt * (ctx.reducedMotion ? 60 : 6));
+    applySlide();
   }
   function step(dt: number, capped = false): void {
     ctx.time += dt;
@@ -466,8 +487,8 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
     dprCheck += dt;
     if (dprCheck > 1.5 && entered) {
       dprCheck = 0;
-      const want = Math.min(maxDpr(), pipeline.stats.suggestedDpr);
-      if (Math.abs(want - dprCap) > 0.05) { dprCap = want; resize(); }
+      // Moving the window to another display changes this without a resize event.
+      if (displayDpr() !== dpr) resize();
     }
   }
 
@@ -513,7 +534,7 @@ export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
   desktop?.onOpenFiles?.(files => {
     void importFiles(files.map(f => new File([f.bytes as BlobPart], f.name, { type: 'application/pdf' })));
   });
-  (['stoke', 'paperWarmth', 'reducedMotion'] as const).forEach(applySetting);
+  (['stoke', 'paperWarmth', 'largeText', 'reducedMotion'] as const).forEach(applySetting);
   // Compile shaders and upload textures behind the curtain, before anyone is watching.
   director.update(0.016, 0, true);
   await pipeline.warmup();

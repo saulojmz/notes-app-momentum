@@ -28,7 +28,7 @@ def bake_mat(name, atlas):
 
 objs = {}
 for at in ('A', 'B'):
-    S = int(export.SIZE[at] * SC); imgs[at] = bpy.data.images.new('lm' + at, S, S, alpha=True, float_buffer=True)
+    S = int(export.SIZE[at] * SC * (.75 if at == 'B' and SC == 1 else 1)); imgs[at] = bpy.data.images.new('lm' + at, S, S, alpha=True, float_buffer=True)
     group = [o for o in bpy.data.objects if o.get('atlas') == at]; mm = {}
     for o in group:
         n = o['mat']; mm.setdefault(n, None); mm[n] = mm[n] or bake_mat(n, at); o.data.materials[0] = mm[n]

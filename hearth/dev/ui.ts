@@ -93,6 +93,7 @@ const actions: UIActions = {
   next: () => { log('next'); rs.left! += 2; rs.right! += 2; push(); }, prev: () => { log('prev'); rs.left! -= 2; rs.right! -= 2; push(); },
   goToPage: (p) => { log('goto-page', p); rs.left = p % 2 ? p - 1 : p; rs.right = rs.left + 1; if (p >= 190) rs.right = null; if (p === 0) rs.left = rs.right = null; push(); },
   setZoom: (z) => { log('zoom', z); rs.zoom = z; push(); },
+  advance: (d) => log('advance', d),
   toggleBookmark: (p) => { log('bookmark', p); const b = books[0]; b.bookmarks = b.bookmarks.includes(p) ? b.bookmarks.filter((x) => x !== p) : [...b.bookmarks, p]; push(); },
   search: async (s) => { await new Promise((r) => setTimeout(r, 60)); return s.startsWith('zz') ? [] : [
     { page: 14, snippet: 'One approach to reading is similar to the way a sponge reacts to water: by absorbing. The assumption is that more is better.' },
@@ -107,7 +108,7 @@ Object.assign(window, { ui, books });
 
 const press = (sel: string) => (document.querySelector(sel) as HTMLElement).click();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-ui.setSettings({ muted: false, volume: 0.8, fire: 0.7, wind: 0.35, music: 0, stoke: 1, paperWarmth: 0.6, quality: 'auto', reducedMotion: false });
+ui.setSettings({ muted: false, volume: 0.8, fire: 0.7, wind: 0.35, music: 0, stoke: 1, paperWarmth: 0.6, largeText: false, quality: 'auto', reducedMotion: false });
 if (state === 'loading') ui.setLoading(0.58, 'Laying the logs');
 else {
   ui.setLoading(1); ui.setReady();

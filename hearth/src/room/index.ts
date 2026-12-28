@@ -10,20 +10,20 @@ interface Meta { wicks: number[][]; lamp: number[]; tea: number[]; props: Record
 
 type Look = Omit<BakedParams, 'lm' | 'map' | 'nr' | 'metalMap'> & { bare?: boolean; tex?: string };
 const LOOKS: Record<string, Look> = {
-  stone: { normalScale: 0.85 },
-  dressed: { normalScale: 0.9, roughness: 0.95 },
-  brick: { normalScale: 0.9 },
-  plaster: { normalScale: 0.7 },
+  stone: { normalScale: 0.85, spec: 0.6 },
+  dressed: { normalScale: 0.9, roughness: 0.95, spec: 0.6 },
+  brick: { normalScale: 0.9, spec: 0.22 },
+  plaster: { normalScale: 0.7, spec: 0.6 },
   oak: { roughness: 0.82, normalScale: 0.7 },
   beam: { normalScale: 0.9 },
   paint: { roughness: 0.75, normalScale: 0.35 },
-  velvet: { fuzz: 0.6, doubleSided: true },
-  wool: { fuzz: 0.25, doubleSided: true },
-  rug: { fuzz: 0.12, normalScale: 0.8 },
+  velvet: { fuzz: 0.6, spec: 0.5, doubleSided: true },
+  wool: { fuzz: 0.25, spec: 0.4, doubleSided: true },
+  rug: { fuzz: 0.12, normalScale: 0.8, spec: 0.4 },
   brass: { bare: true, metalness: 1, roughness: 0.27, doubleSided: true },
   iron: { bare: true, metalness: 0.9, roughness: 0.5 },
   tea: { bare: true, roughness: 0.06 },
-  Armchair_01: { fuzz: 0.25, roughBias: -0.05 },
+  Armchair_01: { fuzz: 0.15, roughBias: -0.05 },
   potted_plant_02_leaves: { doubleSided: true },
 };
 
@@ -60,7 +60,12 @@ export function createRoom(ctx: Ctx): Room {
 
   async function texture(path: string, srgb: boolean, lightmap = false): Promise<THREE.Texture> {
     // Decoding from bytes keeps this working where blob: and fetch() are blocked.
-    const bmp = await createImageBitmap(new Blob([await loadBytes(`room/${path}`)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    let bmp = await createImageBitmap(new Blob([await loadBytes(`room/${path}`)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    if (ctx.quality === 'low' && !lightmap && bmp.width > 512) {
+      const small = await createImageBitmap(bmp, { resizeWidth: bmp.width >> 1, resizeHeight: bmp.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      bmp.close();
+      bmp = small;
+    }
     const t = new THREE.Texture(bmp);
     t.flipY = false;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;

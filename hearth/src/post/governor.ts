@@ -1,12 +1,8 @@
-/** Watches frame pacing and decides how much resolution we can afford. Room scale gives first, page sharpness last. */
-const LEVELS: readonly { room: number; dpr: number }[] = [
-  { room: 1, dpr: 1 },
-  { room: 0.8, dpr: 1 },
-  { room: 0.66, dpr: 1 },
-  { room: 0.66, dpr: 0.85 },
-  { room: 0.6, dpr: 0.72 },
-  { room: 0.5, dpr: 0.6 },
-];
+/**
+ * Watches frame pacing and decides how much resolution the room can afford. It never touches the canvas itself:
+ * page text is only as sharp as the pixels it is drawn on.
+ */
+const LEVELS: readonly number[] = [1, 0.8, 0.66, 0.58, 0.5];
 const FLOOR = LEVELS.length - 1;
 const WINDOW = 1.0;
 const SLOW = 50;
@@ -29,15 +25,14 @@ export class Governor {
   private probing = false;
   private climbing = false;
 
-  get roomScale(): number { return LEVELS[this.level].room; }
-  get dprScale(): number { return LEVELS[this.level].dpr; }
+  get roomScale(): number { return LEVELS[this.level]; }
 
   /** Forget the current window, e.g. after a resize or while loading. */
   hold(seconds = 1.5): void { this.settle = Math.max(this.settle, seconds); this.sum = this.n = 0; }
   reset(): void { this.level = 0; this.capped = this.probing = this.climbing = false; this.retryAfter = 12; this.slow = this.fast = this.before = 0; this.hold(); }
 
-  /** `pageOnly`: the room is already cheap (blurred behind the book), so only DPR matters. Returns true when the level changed. */
-  tick(now: number, active: boolean, pageOnly: boolean): boolean {
+  /** Returns true when the level changed. */
+  tick(now: number, active: boolean): boolean {
     const dt = (now - this.last) / 1000;
     this.last = now;
     // Gaps are tab switches, shader compiles, uploads: never evidence about steady-state speed.
@@ -69,9 +64,7 @@ export class Governor {
 
     if (this.slow >= 2 && this.level < FLOOR) {
       if (this.before === 0) { this.before = fps; this.from = this.level; }
-      let next = this.level + 1;
-      while (pageOnly && next < FLOOR && LEVELS[next].dpr === LEVELS[this.level].dpr) next++;
-      this.level = next;
+      this.level++;
       this.slow = 0;
       if (this.climbing) this.before = 0;
       this.climbing = false;
@@ -80,8 +73,7 @@ export class Governor {
       return true;
     }
     if (this.fast >= (this.climbing ? 2 : this.retryAfter) && this.level > 0) {
-      const dpr = LEVELS[this.level].dpr;
-      do this.level--; while (pageOnly && this.level > 0 && LEVELS[this.level].dpr === dpr);
+      this.level--;
       this.fast = 0;
       this.hold();
       return true;

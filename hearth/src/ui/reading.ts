@@ -16,6 +16,7 @@ export interface ReadingChrome {
   setReader(s: ReaderState, book: BookRecord | null): void;
   setToc(toc: TocEntry[]): void;
   zoomBy(dir: 1 | -1 | 0): void;
+  setLargeText(on: boolean): void;
   toggleBookmark(): void;
   editPage(): void;
   escape(): boolean;
@@ -35,15 +36,17 @@ export function createReadingChrome(actions: UIActions, opts: {
     el('button', { class: `btn btn-icon ${cls}`, type: 'button', 'aria-label': label, 'data-tip': label, onclick }, icon(ic));
 
   const bookmark = btn('Bookmark', 'ribbon', () => toggleBookmark(), 'btn-ribbon');
+  const largeText = btn('Large text', 'type', () => actions.setting('largeText', largeText.getAttribute('aria-pressed') !== 'true'), 'btn-toggle');
+  largeText.setAttribute('aria-pressed', 'false');
   const zoomOut = btn('Move back', 'minus', () => zoomBy(-1));
   const zoomIn = btn('Look closer', 'plus', () => zoomBy(1));
-  const zoomReset = el('button', { class: 'btn btn-zoom', type: 'button', 'aria-label': 'Fit the page', 'data-tip': 'Fit the page', onclick: () => zoomBy(0) }, '100%');
+  const zoomReset = el('button', { class: 'btn btn-zoom', type: 'button', 'aria-label': 'Fit the page', 'data-tip': 'Fit the page', onclick: () => { if (largeText.getAttribute('aria-pressed') === 'true') actions.setting('largeText', false); zoomBy(0); } }, '100%');
 
   const topLeft = el('div', { class: 'tray corner corner-left', 'data-cap': true },
     el('button', { class: 'btn', type: 'button', onclick: () => actions.closeBook() }, icon('back'), el('span', {}, 'Close book')));
   const topRight = el('div', { class: 'tray corner corner-right', 'data-cap': true },
     btn('Contents', 'contents', opts.openContents), btn('Search', 'search', opts.openSearch), bookmark,
-    el('span', { class: 'rule' }), zoomOut, zoomReset, zoomIn, el('span', { class: 'rule rule-wide' }),
+    el('span', { class: 'rule' }), largeText, zoomOut, zoomReset, zoomIn, el('span', { class: 'rule rule-wide' }),
     opts.fullscreen, btn('Settings', 'settings', opts.openSettings));
 
   const range = el('input', { type: 'range', class: 'scrub', min: 0, max: 1, step: 1, value: '0', 'aria-label': 'Page' });
@@ -150,6 +153,7 @@ export function createReadingChrome(actions: UIActions, opts: {
 
   let was = '';
   return {
+    setLargeText(on: boolean) { largeText.setAttribute('aria-pressed', String(on)); },
     node, topRight, wake, hush, zoomBy, toggleBookmark, editPage,
     get page() { return page; },
     escape() { if (jumpForm.hidden) return false; jump.blur(); return true; },

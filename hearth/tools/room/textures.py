@@ -23,10 +23,10 @@ def save(name, arr, q):
 # tint multiplies linear albedo after desaturation; mean, when given, renormalises average linear luminance.
 TILES = {
   'stone':   dict(src='rustic_stone_wall_02', size=2048, sat=.85, mean=.20, tint=(1.04, 1, .95), ao=.75, contrast=1.05),
-  'dressed': dict(src='worn_rock_natural_01', size=2048, sat=.45, mean=.20, tint=(1.03, 1, .95), ao=.8, contrast=1.5),
+  'dressed': dict(src='worn_rock_natural_01', size=2048, sat=.55, mean=.165, tint=(1.03, 1, .95), ao=.8, contrast=1.5),
   'brick':   dict(src='red_brick_03', size=1024, sat=.8, mean=.11, tint=(1.05, 1, .95), ao=.8, contrast=1.1),
   'plaster': dict(src='painted_plaster_wall', size=1024, sat=.6, mean=.24, tint=(1.22, .98, .72), ao=.6, contrast=1.5),
-  'oak':     dict(src='oak_veneer_01', size=2048, sat=.9, mean=.20, tint=(1.10, .98, .82), ao=.8, contrast=1.35),
+  'oak':     dict(src='oak_veneer_01', size=2048, sat=.82, mean=.19, tint=(1.04, .99, .88), ao=.8, contrast=1.35),
   'beam':    dict(src='rough_wood', size=1024, sat=.9, mean=.15, tint=(1.28, 1.0, .72), ao=.9, contrast=1.15),
   'paint':   dict(src='oak_veneer_05', size=512, sat=0, mean=.8, tint=(1, 1, 1), ao=.5, contrast=.25, qa=70),
   'velvet':  dict(src='velour_velvet', size=512, sat=0, mean=.8, tint=(1, 1, 1), ao=.8, contrast=1.6),
@@ -45,7 +45,7 @@ PROPS = {
   'tea_set_01': dict(m='tea_set_01', size=1024),
   'round_wooden_table_01': dict(m='round_wooden_table_01', size=1024, sat=.72, mean=.075, contrast=1.1),
   'side_table_tall_01': dict(m='side_table_tall_01', size=512),
-  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024, metal=.72, mean=.30, tint=(1.0, .74, .40), sat=.6),
+  'fancy_picture_frame_02': dict(m='fancy_picture_frame_02', size=1024, metal=.72, mean=.34, tint=(1.0, .80, .48), sat=.6),
   'fancy_picture_frame_01': dict(m='fancy_picture_frame_01', size=512),
   'fancy_picture_frame_01_canvas': dict(m='fancy_picture_frame_01', size=1024),
   'fancy_picture_frame_02_canvas': dict(m='fancy_picture_frame_02', size=512),

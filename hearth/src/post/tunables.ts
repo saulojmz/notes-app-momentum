@@ -46,6 +46,8 @@ export function defaultTunables() {
     /** Lateral fringe at the extreme corner, fraction of frame height. */
     chromaticAberration: 0.0003,
 
+    /** Focus at which the room switches to its small render; the blur disc hides the difference from about 0.35 on. */
+    softRoomFrom: 0.5,
     /** Room frames per second once fully blurred behind the book. */
     readingRoomFps: 30,
     debug: 'none' as PostDebug,

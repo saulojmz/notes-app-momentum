@@ -46,7 +46,7 @@ export class Director {
     if (view === 'home') {
       // Still too narrow for both: keep the whole firebox and let the bookcase run off the right.
       const half = lens * aspect * dist;
-      target.x = Math.min(target.x, half - 1.36);
+      target.x = Math.min(target.x, half - 1.46);
     }
     pos.copy(target).addScaledVector(dir, dist);
     return THREE.MathUtils.radToDeg(Math.atan(lens)) * 2;

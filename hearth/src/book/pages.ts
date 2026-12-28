@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { BookSource, QualityTier } from '../core/contracts';
 
-const LEVELS = [560, 900, 1200, 1500, 1800, 2200, 2700, 3300, 4096];
+const LEVELS = [700, 900, 1200, 1500, 1800, 2200, 2700, 3300, 4096];
 const LOW = LEVELS[0];
-const BUDGET_MB: Record<QualityTier, number> = { low: 110, medium: 180, high: 300, ultra: 460 };
-const CAP: Record<QualityTier, number> = { low: 2200, medium: 3300, high: 4096, ultra: 4096 };
+const BUDGET_MB: Record<QualityTier, number> = { low: 200, medium: 280, high: 400, ultra: 600 };
+const CAP: Record<QualityTier, number> = { low: 4096, medium: 4096, high: 4096, ultra: 4096 };
+
+/** Neighbouring pages wait at the sharpness they will be read at, so a turn never lands on soft text. */
+const NEAR: Record<QualityTier, number> = { low: 2200, medium: 2700, high: 3300, ultra: 3300 };
 
 export interface PageTex { tex: THREE.Texture; level: number; aspect: number; used: number; bytes: number; born: number; w: number; h: number }
 interface Entry { low: PageTex | null; full: PageTex | null }
@@ -26,16 +29,16 @@ export class PageCache {
   version = 0;
   /** When a page last began to fade in, app time. */
   lastBorn = -1;
-  private moving = false;
+  private turning = false;
 
   constructor(private source: BookSource, private renderer: THREE.WebGLRenderer, private quality: QualityTier) {}
 
   setQuality(q: QualityTier) { this.quality = q; }
 
-  /** Smallest step that still gives every device pixel its own texel. */
+  /** The page shader averages 4×4 taps per pixel, so it needs a raster larger than the screen: 2× on ordinary displays, 1.5× where pixels are already tiny. */
   setTarget(devicePx: number) {
     const cap = Math.min(CAP[this.quality], this.renderer.capabilities.maxTextureSize);
-    const need = Math.min(devicePx * 0.99, cap);
+    const need = Math.min(devicePx * (devicePx < 1400 ? 2 : 1.5) * 0.98, cap);
     this.fullLevel = LEVELS.find(l => l >= need) ?? LEVELS[LEVELS.length - 1];
   }
   get level() { return this.fullLevel; }
@@ -57,7 +60,15 @@ export class PageCache {
     const ok = (p: number) => p >= 1 && p < this.source.pageCount;
     visible.filter(ok).forEach((p, i) => { w.push({ page: p, level: LOW, prio: i }); w.push({ page: p, level: this.fullLevel, prio: 100 + i }); });
     passing.filter(ok).forEach((p, i) => w.push({ page: p, level: LOW, prio: 20 + i }));
-    near.filter(ok).forEach((p, i) => { w.push({ page: p, level: LOW, prio: 200 + i }); w.push({ page: p, level: Math.min(this.fullLevel, 2200), prio: 240 + i }); });
+    // Only ask for neighbours that fit beside the open spread; otherwise eviction and re-rendering chase each other forever.
+    const cost = (level: number) => level * level * this.source.aspect * 4 * 1.34;
+    let room = BUDGET_MB[this.quality] * 1048576 * 0.88 - visible.length * cost(this.fullLevel) - (visible.length + near.length + passing.length) * cost(LOW);
+    near.filter(ok).forEach((p, i) => {
+      w.push({ page: p, level: LOW, prio: 200 + i });
+      const top = Math.min(this.fullLevel, NEAR[this.quality]);
+      const level = [...LEVELS].reverse().find(l => l > LOW && l <= top && cost(l) <= room);
+      if (level) { room -= cost(level); w.push({ page: p, level, prio: 240 + i }); }
+    });
     w.sort((a, b) => a.prio - b.prio);
     this.wants = w;
     for (const j of this.jobs) if (!w.some(x => x.page === j.page && x.level === j.level)) j.ctrl.abort();
@@ -75,7 +86,7 @@ export class PageCache {
     if (this.gone) return;
     for (const w of this.wants) {
       // Drawing a page takes main-thread slices as long as a frame: while paper is in the air, only what is about to be seen.
-      if (this.jobs.length >= (this.moving ? 1 : 2) || (this.moving && w.prio >= 200)) return;
+      if (this.jobs.length >= (this.turning ? 1 : 2) || (this.turning && w.prio >= 200)) return;
       if (this.satisfied(w)) continue;
       if (this.jobs.some(j => j.page === w.page && j.level === w.level)) continue;
       // The renderer is already producing a full page faster than a thumbnail plus a full page would arrive.
@@ -94,9 +105,9 @@ export class PageCache {
   }
 
   /** Call once per frame. While something is moving only visible pages are uploaded. */
-  update(time: number, moving: boolean) {
-    const landed = this.moving && !moving;
-    this.moving = moving;
+  update(time: number, moving: boolean, turning: boolean) {
+    const landed = this.turning && !turning;
+    this.turning = turning;
     if (landed) this.pump();
     if (!this.ready.length) return;
     const prio = (r: { page: number; level: number }) => this.wants.find(w => w.page === r.page && w.level === r.level)?.prio ?? 1e6;

@@ -14,7 +14,7 @@ import { rug } from './rug';
 import { guessRows, step } from './shelfgrid';
 
 const ACCEPT = ['.pdf', '.txt', '.md'];
-const DEFAULTS: Settings = { muted: false, volume: 0.8, fire: 0.8, wind: 0.4, music: 0, stoke: 1, paperWarmth: 0.5, quality: 'auto', reducedMotion: false };
+const DEFAULTS: Settings = { muted: false, volume: 0.8, fire: 0.8, wind: 0.4, music: 0, stoke: 1, paperWarmth: 0.5, largeText: false, quality: 'auto', reducedMotion: false };
 
 export interface HearthUI extends UI {
   /** Optional: the shelf's real row layout (top to bottom), so up/down arrows land on the book above or below. */
@@ -358,13 +358,16 @@ export function createUI(actions: UIActions): HearthUI {
     else if (k === 'f' || k === '/') { if (view === 'reading') show(search, () => search.focusField()); else show(library, () => library.focusSearch()); }
     else if (view === 'reading' && (k === '+' || k === '=')) reading.zoomBy(1);
     else if (view === 'reading' && (k === '-' || k === '_')) reading.zoomBy(-1);
-    else if (view === 'reading' && k === '0') reading.zoomBy(0);
+    else if (view === 'reading' && k === 'l') setting('largeText', !settings.largeText);
+    else if (view === 'reading' && k === '0') { if (settings.largeText) setting('largeText', false); reading.zoomBy(0); }
     // Inside a panel, arrows, Space and Home/End belong to the panel's own controls and scrolling.
     else if (slider || inDrawer) used = false;
     else if (k === ' ' && onButton) used = false;
     else if (view === 'reading') {
-      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) actions.next();
-      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) actions.prev();
+      if (k === 'ArrowRight') actions.next();
+      else if (k === 'ArrowLeft') actions.prev();
+      else if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) actions.advance(1);
+      else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) actions.advance(-1);
       else if (k === 'Home') actions.goToPage(0);
       else if (k === 'End') actions.goToPage(current ? lastPageOf(current) : 0);
       else { used = false; if (k === 'Tab') reading.wake(); }
@@ -435,8 +438,9 @@ export function createUI(actions: UIActions): HearthUI {
         label.classList.toggle('is-started', isInProgress(book));
         labelW = label.offsetWidth; labelH = label.offsetHeight;
       }
-      let x = anchor.x - labelW / 2, y = anchor.y - labelH - 14;
-      if (y < 88) {
+      let x = anchor.x - labelW / 2, y = anchor.y - labelH - 12 - innerHeight * 0.012;
+      // The buttons in the top corners reach down to 88.
+      if (y < (x > 180 && x + labelW < innerWidth - 200 ? 12 : 88)) {
         // No headroom: stand beside the book rather than in front of it.
         const gap = (anchor.half ?? 0) + 18;
         y = Math.min(Math.max(anchor.y + 8, 88), innerHeight - labelH - 12);
@@ -454,7 +458,7 @@ export function createUI(actions: UIActions): HearthUI {
       reading.setReader(s, book);
     },
     setToc(toc: TocEntry[]) { contents.setToc(toc); reading.setToc(toc); },
-    setSettings(s) { settings = { ...s }; renderSettings(); },
+    setSettings(s) { settings = { ...s }; reading.setLargeText(s.largeText); renderSettings(); },
     setImport,
     toast,
     setShelfRows(rows) { shelfRows = rows; },

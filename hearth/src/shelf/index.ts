@@ -454,7 +454,8 @@ export function createShelf(ctx: Ctx): PagedShelf {
         mesh.instanceMatrix.needsUpdate = true;
         shadowDirty = true; animating = busy;
       }
-      if (shadowDirty && order.length + (props?.visible ? 1 : 0) > 0) renderShadow();
+      // Even for an empty case: the depth texture only becomes a valid shadow sampler once it has been drawn to.
+      if (shadowDirty) renderShadow();
     },
     setQuality(_q: QualityTier) { /* one draw call and one cached 1024 shadow map: nothing worth scaling live */ },
     dispose() {

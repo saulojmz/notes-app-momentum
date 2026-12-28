@@ -9,10 +9,12 @@ export const TUNE = {
   /** Fraction of the paper level used while the book is still in the shelf / out in the dark room. */
   roomLevel: 0.24,
   /** Multiplier on ink darkness: >1 thickens faint scans. */
-  inkGamma: 1.25,
-  showThrough: 0.035,
-  fibreNormal: 0.55,
-  fibreAlbedo: 0.12,
+  inkGamma: 1.2,
+  /** Sharpening that offsets bilinear softness in page text; past ~0.5 letters grow halos. */
+  acuity: 0.3,
+  showThrough: 0.015,
+  fibreNormal: 0.3,
+  fibreAlbedo: 0.055,
   /** Firelight passing through a lifted sheet. */
   translucency: 0.34,
   fireDirect: 0.26,
@@ -23,10 +25,10 @@ export const TUNE = {
   fan: 0.74,
 
   /** Fraction of viewport height / width the open book may fill. */
-  fillHeight: 0.9,
+  fillHeight: 0.965,
   fillWidth: 0.95,
   /** Top edge leans away from the reader, radians. */
-  tilt: 0.07,
+  tilt: 0.025,
 
   turnSeconds: 0.84,
   quickTurnSeconds: 0.62,
@@ -41,4 +43,6 @@ export const TUNE = {
   openSeconds: 0.95,
   closeSpeed: 1.2,
   maxZoom: 3.5,
+  /** Share of the window one page spans in large-text mode. */
+  largeWidth: 0.66,
 };

@@ -13,7 +13,7 @@ export class Pacer {
     const d = (now - this.last) / 1000;
     this.last = now;
     // Quick to believe short intervals, slow to believe long ones: those are usually just a busy frame.
-    if (d > 0.002 && d < 0.05) this.period += (d - this.period) * (d < this.period ? 0.2 : 0.01);
+    if (d > 0.002 && d < 0.05) this.period += (d - this.period) * (d < this.period ? 0.06 : 0.02);
     if (++this.ticks < Math.floor(1 / (fps * this.period) + 0.2)) return false;
     this.ticks = 0;
     return true;

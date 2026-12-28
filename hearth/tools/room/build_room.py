@@ -7,7 +7,7 @@ WICKS, META = [], {}
 sm = lambda a, b_, x: (lambda t: t * t * (3 - 2 * t))(max(0, min(1, (x - a) / (b_ - a))))
 
 # palette: linear tints, multiplied onto the tiles
-GREEN = (.060, .122, .092); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.27, .155, .085); BRASS = (.80, .55, .24); IRON = (.05, .047, .045)
+GREEN = (.047, .128, .100); CREAM = (.55, .47, .36); OAKF = (1.0, .92, .82); UMBER = (.27, .155, .085); BRASS = (.88, .67, .34); IRON = (.05, .047, .045)
 def vary(c, a=.12): k = 1 + rng.uniform(-a, a); return tuple(x * k for x in c)
 
 # ---------- shell ----------
@@ -110,9 +110,9 @@ def soot(p):
     # heavy soot: near-black throat and corners, a cleaner halo only where the coals have burnt it off, bare brick at the mouth
     n = .5 + .5 * fbm((p.x * 1.3, p.y, p.z), 5); up = sm(.98, .30, p.y + .10 * (n - .5))
     burn = math.exp(-((p.x + .75) / .30) ** 2 - ((p.y - .28) / .15) ** 2); mouth = sm(.12, .30, p.z)
-    k = .045 + .17 * up * (.6 + .4 * n) + .13 * burn + .16 * mouth * up; return (k, k * .94, k * .88)
+    k = .035 + .13 * up * (.6 + .4 * n) + .15 * burn + .14 * mouth * up; return (k, k * .90, k * .78)
 def lean(q): x, y, z = q; f = sm(.45, 1.1, y) * .16; return (x + (-.75 - x) * f * .5, y, z + f * (.32 if z < .05 else .1 * (1 - z / .45)))
-pathwall('firebox', [(OX0 - .015, .29), (-1.13, -.10), (-.37, -.10), (OX1 + .015, .29)], .10, 1.12, 'brick', 'red_brick_03', .03, step=.0095, r=.012, tris=20000, tintfn=soot, off=(.12, .06), lean=lean, w=1.0)
+pathwall('firebox', [(OX0 - .12, .288), (OX0 - .013, .288), (-1.13, -.10), (-.37, -.10), (OX1 + .013, .288), (OX1 + .12, .288)], .10, 1.12, 'brick', 'red_brick_03', .03, step=.0095, r=.012, tris=20000, tintfn=soot, off=(.12, .06), lean=lean, w=1.0)
 box('throat', (-1.3, 1.08, -.14), (-.2, 1.12, .30), 'brick', (.05, .045, .04), bevel=0, w=.4)
 box('lintelback', (-1.27, .905, .235), (-.23, 1.10, .275), 'brick', (.05, .046, .042), bevel=0, w=.6)
 fl = grid('firefloor', 56, 34, lambda i, j: (-1.27 + 1.04 * i / 56, .117 + .010 * max(0, fbm((i * .02, 3, j * .02), 7)) * sm(.40, .2, -.12 + .60 * j / 34) , -.12 + .60 * j / 34), 'brick', uv=lambda i, j: (1.04 * i / 56 + .3, .60 * j / 34), lm=lambda i, j: (1.04 * i / 56, .60 * j / 34), up=(0, 1, 0),
