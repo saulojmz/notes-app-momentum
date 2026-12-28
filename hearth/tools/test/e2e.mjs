@@ -96,6 +96,14 @@ async function desktop(h) {
   await p.mouse.click(w * 0.68, y); await h.pass(1.6); await h.pages(8, 9, 'click turns after zooming out');
   await h.key('ArrowLeft'); await h.pages(6, 7, 'back again');
   await h.key('ArrowLeft'); await h.pages(4, 5, 'arrow left'); await h.key('Space'); await h.pages(6, 7, 'space');
+  const shown = () => p.evaluate(() => [getComputedStyle(document.querySelector('.reading')).opacity > 0.9, getComputedStyle(document.querySelector('.controls-toggle')).opacity > 0.5]).then(String);
+  const eye = p.locator('.controls-toggle');
+  await p.mouse.move(w * 0.5, y); await p.mouse.move(w * 0.52, y); await p.waitForTimeout(400); check(await shown() === 'true,true', 'moving the mouse shows the controls', await shown());
+  await eye.click(); await p.waitForTimeout(900); check(await shown() === 'false,true', 'one click hides everything but the toggle', await shown());
+  await p.mouse.move(w * 0.5, H * 0.96, { steps: 5 }); await p.waitForTimeout(400); check(await shown() === 'false,true', 'moving the mouse no longer brings them back', await shown());
+  await h.key('ArrowRight'); await h.pages(8, 9, 'pages still turn with the controls hidden'); await h.key('ArrowLeft'); await h.pages(6, 7, 'both ways');
+  await eye.click(); await p.waitForTimeout(400); check(await shown() === 'true,true', 'a second click shows them', await shown());
+  await h.key('h'); await p.waitForTimeout(900); check(await shown() === 'false,true', 'H hides'); await h.key('h'); await p.waitForTimeout(400); check(await shown() === 'true,true', 'H shows');
   await h.key('End', 3); await h.pages(136, null, 'End'); await h.key('Home', 3); await h.pages(null, 1, 'Home');
   await h.key('+', 0.6); check(await p.evaluate(() => __hearth.reader.state.zoom) > 1.2, 'zoom in'); await h.key('0', 0.6); check(await p.evaluate(() => __hearth.reader.state.zoom) === 1, 'zoom reset');
   await h.key('t', 0.5); await p.waitForTimeout(300); await p.locator('.toc-line', { hasText: 'Stave Two' }).click(); await h.pass(3); await h.pages(38, 39, 'contents');
@@ -110,7 +118,7 @@ async function desktop(h) {
   await p.setInputFiles('input[type=file]', [{ name: 'nonsense.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 nope') }, { name: 'note.md', mimeType: 'text/markdown', buffer: Buffer.from('# A note\n\nHello.') }]);
   await p.waitForFunction(() => __hearth.library.list().length === 6, null, { timeout: 20000 }); check(await p.locator('.toast-error').count() === 1, 'damaged PDF is reported, the next file still arrives');
   await p.reload(); await h.ready();
-  check((await p.locator('.continue-page').textContent()).includes('53'), 'the place survives a reload');
+  check((await p.locator('.continue').getAttribute('aria-label')).includes('page 53') && await p.locator('.continue').textContent() === 'A Christmas Carol', 'the place survives a reload');
   for (const id of await h.ids()) await p.evaluate(id => __hearth.actions.removeBook(id), id);
   await h.pass(1); await p.reload(); await h.ready(); await h.pass(1); check((await h.ids()).length === 0, 'an emptied shelf stays empty');
 }

@@ -234,6 +234,8 @@ export interface Settings {
   stoke: number;
   paperWarmth: number;
   largeText: boolean;
+  /** Reading with nothing on screen but the button that brings the controls back. */
+  hideControls: boolean;
   quality: QualityTier | 'auto';
   reducedMotion: boolean;
 }

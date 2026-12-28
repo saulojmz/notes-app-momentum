@@ -4,7 +4,7 @@ const KEY = 'hearth.settings.v1';
 
 export const defaultSettings: Settings = {
   muted: false, volume: 0.8, fire: 0.8, wind: 0.35, music: 0,
-  stoke: 1, paperWarmth: 0.4, largeText: false, quality: 'auto',
+  stoke: 1, paperWarmth: 0.4, largeText: false, hideControls: false, quality: 'auto',
   reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 

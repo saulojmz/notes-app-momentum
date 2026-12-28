@@ -151,6 +151,16 @@ for (const target of only) {
   const unpacked = sizeOf(join(cwd, top));
   execFileSync('zip', ['-q', '-r', '-y', '-X', '-9', zip, top], { cwd, stdio: 'inherit' });
   built.push([zip, statSync(zip).size, unpacked]);
+  if (platform === 'win32') {
+    const setup = join(release, `Hearth-Setup-${pkg.version}.exe`), win = join(root, 'build/windows');
+    try {
+      execFileSync('makensis', ['-V2', `-DVERSION=${pkg.version}`, `-DAPP=${join(cwd, top)}`, `-DOUT=${setup}`, `-DART=${join(win, 'installer.bmp')}`, `-DICON=${join(root, 'build/icon.ico')}`, join(win, 'installer.nsi')], { stdio: 'inherit' });
+      built.push([setup, statSync(setup).size, unpacked]);
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+      console.log('  makensis is not installed (apt install nsis), so only the zip was made.');
+    }
+  }
   if (args.includes('--keep')) { rmSync(join(release, target), { recursive: true, force: true }); mkdirSync(join(release, target)); renameSync(join(cwd, top), join(release, target, top)); }
 }
 rmSync(work, { recursive: true, force: true });

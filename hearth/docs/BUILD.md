@@ -4,7 +4,7 @@
 npm install --ignore-scripts
 npm run build:web        # dist/                     static site
 npm run build:single     # dist-single/Hearth.html   one offline file
-npm run build:desktop    # release/*.zip             macOS (Apple silicon, Intel), Windows x64, Linux x64
+npm run build:desktop    # release/                  macOS (Apple silicon, Intel), Windows x64 (Setup.exe and zip), Linux x64
 ```
 
 `dist/`, `dist-single/`, `release/`, `.cache/` and `starter/*.pdf` are git-ignored.
@@ -24,6 +24,7 @@ Point pdf.js at its worker with `import url from 'pdfjs-dist/build/pdf.worker.mi
 - `--only darwin-arm64,linux-x64` limits the targets, `--no-starter` leaves starter PDFs out, `--keep` also leaves the unpacked apps in `release/`. Pass them after `--`: `npm run build:desktop -- --only linux-x64`.
 - Electron comes from npmmirror (`ELECTRON_MIRROR` overrides it). Every zip is checked against the SHA-256 list inside the official `electron` npm package; a mismatch stops the build.
 - macOS signing needs `rcodesign`: `cargo install apple-codesign --locked --no-default-features --root .cache`. `tools/build/mac-sign.mjs` signs ad hoc, then recomputes every hash itself.
+- The Windows installer needs `makensis` (`apt install nsis`) and takes a few minutes to compress. `build/windows/installer.nsi` installs for the current user only, without an administrator prompt, and leaves the library in `%APPDATA%\Hearth` when uninstalled. Windows does not let an installer pin to the taskbar; the last page says how.
 - PDFs in `starter/` are bundled. **Do not publish builds that contain someone's book**; use `--no-starter` for those.
 - `node tools/build/smoke-linux.mjs <unpacked-app> out.png [some.pdf]` starts the Linux app under Xvfb and checks the bridge, CSP and file opening.
 - Icons: edit `build/icon.svg` / `icon-small.svg`, then `node tools/build/icons.mjs`.
@@ -38,6 +39,6 @@ They are not signed with a paid developer certificate, so each system warns the 
 
 **macOS 13 or later.** Unzip, move Hearth to Applications, open it. macOS says it can't check the app; close that message. Go to System Settings > Privacy & Security, scroll to Security, click **Open Anyway** next to Hearth, and confirm with your password. The button is there for about an hour after the failed launch. Control-click > Open no longer works around this since macOS 15. Terminal equivalent: `xattr -dr com.apple.quarantine /Applications/Hearth.app`.
 
-**Windows 10/11.** Extract the whole zip first, then run `Hearth.exe`. SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**. If Smart App Control is on, it blocks unsigned apps with no per-app exception; the web version or `Hearth.html` works there.
+**Windows 10/11.** Run `Hearth-Setup-<version>.exe` (or extract the whole zip and run `Hearth.exe`). SmartScreen shows "Windows protected your PC": click **More info**, then **Run anyway**. If Smart App Control is on, it blocks unsigned apps with no per-app exception; the web version or `Hearth.html` works there.
 
 **Linux.** Unzip and run `./hearth`. If it complains about the SUID sandbox helper (Ubuntu 23.10+), run `./setup.sh` once.

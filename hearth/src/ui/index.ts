@@ -14,7 +14,7 @@ import { rug } from './rug';
 import { guessRows, step } from './shelfgrid';
 
 const ACCEPT = ['.pdf', '.txt', '.md'];
-const DEFAULTS: Settings = { muted: false, volume: 0.8, fire: 0.8, wind: 0.4, music: 0, stoke: 1, paperWarmth: 0.5, largeText: false, quality: 'auto', reducedMotion: false };
+const DEFAULTS: Settings = { muted: false, volume: 0.8, fire: 0.8, wind: 0.4, music: 0, stoke: 1, paperWarmth: 0.5, largeText: false, hideControls: false, quality: 'auto', reducedMotion: false };
 
 export interface HearthUI extends UI {
   /** Optional: the shelf's real row layout (top to bottom), so up/down arrows land on the book above or below. */
@@ -112,11 +112,7 @@ export function createUI(actions: UIActions): HearthUI {
   const corner = () => el('div', { class: 'tray corner corner-right', 'data-cap': true }, soundButton(), iconBtn('Settings', 'settings', () => show(settingsPanel)), fullButton());
 
   /* ---------- home ---------- */
-  const contCover = el('canvas', { class: 'cover', 'aria-hidden': 'true' });
-  const contTitle = el('span', { class: 'continue-title' });
-  const contPage = el('span', { class: 'continue-page' });
-  const cont = el('button', { class: 'slip continue', type: 'button', hidden: true, 'data-cap': true, onclick: () => { const b = inProgress(); if (b) actions.openBook(b.id); } },
-    contCover, el('span', { class: 'continue-text' }, el('span', { class: 'continue-label' }, 'Continue'), contTitle, contPage), el('span', { class: 'continue-ribbon', 'aria-hidden': 'true' }));
+  const cont = el('button', { class: 'slip continue', type: 'button', hidden: true, 'data-cap': true, onclick: () => { const b = inProgress(); if (b) actions.openBook(b.id); } });
   const home = el('div', { class: 'view home' },
     el('h1', { class: 'plate corner-left' }, el('span', {}, 'Hearth')), corner(),
     el('div', { class: 'foot' }, cont,
@@ -126,15 +122,13 @@ export function createUI(actions: UIActions): HearthUI {
         el('button', { class: 'btn', type: 'button', onclick: addBook }, icon('plus'), 'Add a book'))));
 
   const inProgress = () => books.filter((b) => b.lastOpenedAt && isInProgress(b)).sort((a, b) => b.lastOpenedAt! - a.lastOpenedAt!)[0];
-  let contId = '';
   const renderContinue = () => {
     const b = inProgress();
     cont.hidden = !b;
     if (!b) return;
-    setText(contTitle, b.title);
-    setText(contPage, progressText(b));
+    // The subtitle would only make the slip longer.
+    setText(cont, b.title.split(/:\s/)[0]);
     setAttr(cont, 'aria-label', `Continue ${b.title}, page ${b.lastPage}`);
-    if (contId !== b.id) { contId = b.id; contCover.style.backgroundColor = b.accent; void paintCover(contCover, b.cover, 76, b.aspect); }
   };
 
   /* ---------- shelf ---------- */
@@ -248,7 +242,7 @@ export function createUI(actions: UIActions): HearthUI {
 
   /* ---------- assembly ---------- */
   const strip = el('div', { class: 'drag-strip', 'aria-hidden': 'true' });
-  const stage = el('div', { class: 'stage' }, home, shelf, reading.node);
+  const stage = el('div', { class: 'stage' }, home, shelf, reading.node, reading.toggle);
   const root = el('div', { class: 'hearth-ui is-loading' }, strip, stage, label, hint, ...drawers.map((d) => d.node), slips, drop, loading, picker, spoken);
   document.body.append(root);
 
@@ -260,6 +254,7 @@ export function createUI(actions: UIActions): HearthUI {
       node.classList.toggle('is-here', on);
       node.inert = !on;
     }
+    reading.toggle.hidden = !(entered && view === 'reading');
     reading.setActive(entered && view === 'reading');
     stale = true;
   }
@@ -359,6 +354,7 @@ export function createUI(actions: UIActions): HearthUI {
     else if (view === 'reading' && (k === '+' || k === '=')) reading.zoomBy(1);
     else if (view === 'reading' && (k === '-' || k === '_')) reading.zoomBy(-1);
     else if (view === 'reading' && k === 'l') setting('largeText', !settings.largeText);
+    else if (view === 'reading' && k === 'h') reading.toggleControls();
     else if (view === 'reading' && k === '0') { if (settings.largeText) setting('largeText', false); reading.zoomBy(0); }
     // Inside a panel, arrows, Space and Home/End belong to the panel's own controls and scrolling.
     else if (slider || inDrawer) used = false;
@@ -458,7 +454,7 @@ export function createUI(actions: UIActions): HearthUI {
       reading.setReader(s, book);
     },
     setToc(toc: TocEntry[]) { contents.setToc(toc); reading.setToc(toc); },
-    setSettings(s) { settings = { ...s }; reading.setLargeText(s.largeText); renderSettings(); },
+    setSettings(s) { settings = { ...s }; reading.setLargeText(s.largeText); reading.setHidden(s.hideControls); renderSettings(); },
     setImport,
     toast,
     setShelfRows(rows) { shelfRows = rows; },

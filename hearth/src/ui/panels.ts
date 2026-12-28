@@ -145,6 +145,7 @@ const FIRE_WORDS: [number, string][] = [[0.15, 'Embers'], [0.6, 'Low'], [1.1, 'S
 const SHORTCUTS: [string[], string][] = [
   [['←', '→'], 'Turn the page'],
   [['Home', 'End'], 'First or last page'],
+  [['H'], 'Hide or show the controls'],
   [['L'], 'Large text, one page at a time'],
   [['Scroll'], 'Zoom in or out at the cursor'],
   [['Space'], 'Move down, then turn'],

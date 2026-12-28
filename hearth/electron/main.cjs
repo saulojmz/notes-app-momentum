@@ -32,6 +32,8 @@ const MIME = {
 };
 
 app.setName('Hearth');
+const APP_ID = 'app.hearth.reader';
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -213,6 +215,19 @@ function buildMenu() {
   ]));
 }
 
+/** A pinned taskbar button only stays one button when the shortcuts carry the same id as the window. */
+function tagShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  for (const dir of [path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs'), app.getPath('desktop')]) {
+    const link = path.join(dir, 'Hearth.lnk');
+    try {
+      const now = shell.readShortcutLink(link);
+      if (now.appUserModelId === APP_ID || path.resolve(now.target).toLowerCase() !== process.execPath.toLowerCase()) continue;
+      shell.writeShortcutLink(link, 'update', { ...now, appUserModelId: APP_ID });
+    } catch { /* no such shortcut */ }
+  }
+}
+
 /* ---------- lifecycle ---------- */
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -254,6 +269,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     waiting.push(...pdfArgs(process.argv, process.cwd()));
     createWindow();
+    tagShortcuts();
     app.on('activate', () => { if (!win) createWindow(); });
   });
   app.on('window-all-closed', () => { if (!mac) app.quit(); });

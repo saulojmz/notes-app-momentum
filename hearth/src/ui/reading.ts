@@ -1,7 +1,7 @@
 import type { BookRecord, ReaderState, TocEntry, UIActions } from '../core/contracts';
 import { el, once, setAttr, setText } from './dom';
 import { chapterIndex, lastPageOf, spreadText } from './format';
-import { icon } from './icons';
+import { icon, swapIcon } from './icons';
 
 const STILL_MS = 2500;
 const ZOOMS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
@@ -9,6 +9,10 @@ const ZOOMS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 export interface ReadingChrome {
   node: HTMLElement;
   topRight: HTMLElement;
+  /** Hides and shows every other control. It lives outside them and is always on screen while a book is open. */
+  toggle: HTMLElement;
+  setHidden(on: boolean): void;
+  toggleControls(): void;
   /** Show the controls and restart the stillness timer. */
   wake(): void;
   /** The mouse moved at `y` (0 top, 1 bottom): brings the controls back, unless that would cover an enlarged page being read. */
@@ -30,7 +34,7 @@ export function createReadingChrome(actions: UIActions, opts: {
   held(): boolean; onFirstRead(): void; onPage(page: number): void;
 }): ReadingChrome {
   let active = false, reading = false, awake = false, scrubbing = false;
-  let timer = 0, stirTimer = 0, stirred = false;
+  let timer = 0, stirTimer = 0, stirred = false, hidden = false;
   let left: number | null = null, right: number | null = null, last = 1, zoom = 1, page = 0;
   let marks: number[] = [], toc: TocEntry[] = [], marksKey = '';
 
@@ -40,8 +44,8 @@ export function createReadingChrome(actions: UIActions, opts: {
   const bookmark = btn('Bookmark', 'ribbon', () => toggleBookmark(), 'btn-ribbon');
   const largeText = btn('Large text', 'type', () => actions.setting('largeText', largeText.getAttribute('aria-pressed') !== 'true'), 'btn-toggle');
   largeText.setAttribute('aria-pressed', 'false');
-  const zoomOut = btn('Move back', 'minus', () => zoomBy(-1));
-  const zoomIn = btn('Look closer', 'plus', () => zoomBy(1));
+  const zoomOut = btn('Move back', 'minus', () => zoomBy(-1), 'btn-step');
+  const zoomIn = btn('Look closer', 'plus', () => zoomBy(1), 'btn-step');
   const zoomReset = el('button', { class: 'btn btn-zoom', type: 'button', 'aria-label': 'Fit the page', 'data-tip': 'Fit the page', onclick: () => { if (largeText.getAttribute('aria-pressed') === 'true') actions.setting('largeText', false); zoomBy(0); } }, '100%');
 
   const topLeft = el('div', { class: 'tray corner corner-left', 'data-cap': true },
@@ -68,11 +72,25 @@ export function createReadingChrome(actions: UIActions, opts: {
 
   const node = el('div', { class: 'reading' }, topLeft, topRight, bottom, live);
 
+  const toggleText = el('span', {});
+  const toggle = el('button', { class: 'btn controls-toggle', type: 'button', 'data-cap': true, onclick: () => toggleControls() }, toggleText, icon('eye'));
+  // The button always does what it says: what matters is whether the controls are on screen now, not why they went.
+  const toggleControls = () => {
+    if (hidden) actions.setting('hideControls', false);
+    else if (awake) actions.setting('hideControls', true);
+    else wake();
+  };
+
   /* ----- stillness ----- */
   const held = () => scrubbing || opts.held() || !jumpForm.hidden || node.querySelector(':focus-visible') !== null;
   const apply = () => {
-    const show = active && reading && awake;
+    const show = active && reading && awake && !hidden;
     node.classList.toggle('is-awake', show);
+    // Faded controls stay reachable by Tab, which wakes them; hidden ones must not catch the focus.
+    for (const t of [topLeft, topRight, bottom]) t.inert = hidden;
+    toggle.classList.toggle('is-quiet', !show);
+    const label = show ? 'Hide controls' : 'Show controls';
+    if (toggle.dataset.tip !== label) { swapIcon(toggle, show ? 'eyeOff' : 'eye'); setText(toggleText, show ? 'Hide controls' : ''); setAttr(toggle, 'aria-label', label); setAttr(toggle, 'data-tip', label); }
     document.documentElement.classList.toggle('hearth-still', active && reading && !awake && !stirred);
   };
   const arm = () => {
@@ -156,13 +174,14 @@ export function createReadingChrome(actions: UIActions, opts: {
   let was = '';
   return {
     stir(y: number) {
-      if (zoom <= 1.01 || y < 0.09 || y > 0.91 || opts.held()) { wake(); return; }
+      if (!hidden && (zoom <= 1.01 || y < 0.09 || y > 0.91 || opts.held())) { wake(); return; }
       clearTimeout(stirTimer);
       stirTimer = window.setTimeout(() => { stirred = false; apply(); }, STILL_MS);
       if (!stirred) { stirred = true; apply(); }
     },
     setLargeText(on: boolean) { largeText.setAttribute('aria-pressed', String(on)); },
-    node, topRight, wake, hush, zoomBy, toggleBookmark, editPage,
+    setHidden(on: boolean) { if (on === hidden) return; hidden = on; if (on) { if (!jumpForm.hidden) jump.blur(); hush(); } else wake(); apply(); },
+    node, topRight, toggle, toggleControls, wake, hush, zoomBy, toggleBookmark, editPage,
     get page() { return page; },
     escape() { if (jumpForm.hidden) return false; jump.blur(); return true; },
     setActive(on) { active = on; if (!on) hush(); else if (reading) wake(); apply(); },

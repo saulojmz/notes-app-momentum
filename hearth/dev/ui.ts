@@ -108,7 +108,7 @@ Object.assign(window, { ui, books });
 
 const press = (sel: string) => (document.querySelector(sel) as HTMLElement).click();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-ui.setSettings({ muted: false, volume: 0.8, fire: 0.7, wind: 0.35, music: 0, stoke: 1, paperWarmth: 0.6, largeText: false, quality: 'auto', reducedMotion: false });
+ui.setSettings({ muted: false, volume: 0.8, fire: 0.7, wind: 0.35, music: 0, stoke: 1, paperWarmth: 0.6, largeText: false, hideControls: false, quality: 'auto', reducedMotion: false });
 if (state === 'loading') ui.setLoading(0.58, 'Laying the logs');
 else {
   ui.setLoading(1); ui.setReady();
