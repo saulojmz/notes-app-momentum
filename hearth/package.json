@@ -17,9 +17,7 @@
     "build:desktop": "npm run build:web && node tools/build/desktop.mjs"
   },
   "dependencies": {
-    "n8ao": "^2.1.2",
     "pdfjs-dist": "^5.7.284",
-    "postprocessing": "^6.39.6",
     "three": "^0.180.0"
   },
   "devDependencies": {
