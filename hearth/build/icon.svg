@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="ground" cx="512" cy="600" r="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6b2417"/><stop offset=".42" stop-color="#3a1410"/><stop offset="1" stop-color="#160a0a"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3b06a" stop-opacity=".5"/><stop offset=".3" stop-color="#f3b06a" stop-opacity=".06"/><stop offset="1" stop-color="#000" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="left" x1="230" y1="720" x2="560" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbe9c8"/><stop offset=".36" stop-color="#ffd07a"/><stop offset=".68" stop-color="#ff8f2e"/><stop offset="1" stop-color="#e2461a"/>
+    </linearGradient>
+    <linearGradient id="right" x1="800" y1="720" x2="620" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3dbb2"/><stop offset=".4" stop-color="#fbb95a"/><stop offset=".75" stop-color="#f3772a"/><stop offset="1" stop-color="#cf3a18"/>
+    </linearGradient>
+    <linearGradient id="core" x1="512" y1="770" x2="512" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffaf0"/><stop offset=".6" stop-color="#fff0c4"/><stop offset="1" stop-color="#ffd884"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1="586" x2="0" y2="848" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d1d15"/><stop offset="1" stop-color="#a8351f"/>
+    </linearGradient>
+    <clipPath id="body"><path id="sq" d="M512 100H704C767 100 803 100 833 111C870 125 899 154 913 191C924 221 924 257 924 320V704C924 767 924 803 913 833C899 870 870 899 833 913C803 924 767 924 704 924H320C257 924 221 924 191 913C154 899 125 870 111 833C100 803 100 767 100 704V320C100 257 100 221 111 191C125 154 154 125 191 111C221 100 257 100 320 100Z"/></clipPath>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="46"/></filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <use href="#sq" y="12" fill="#000" opacity=".34" filter="url(#drop)"/>
+  <g clip-path="url(#body)">
+    <rect width="1024" height="1024" fill="url(#ground)"/>
+    <g transform="translate(512 512) scale(.97) translate(-512 -536)">
+      <ellipse cx="520" cy="560" rx="240" ry="240" fill="#ff7a22" opacity=".4" filter="url(#soft)"/>
+      <!-- cover boards -->
+      <path d="M512 848C440 796 318 782 176 816V598Q176 586 188 586L836 586Q848 586 848 598V816C706 782 584 796 512 848Z" fill="url(#cloth)"/>
+      <!-- page block -->
+      <path d="M512 816C438 758 322 750 206 780V600H818V780C702 750 586 758 512 816Z" fill="#c98f55"/>
+      <path d="M512 803C436 744 322 736 209 766V600H815V766C702 736 588 744 512 803Z" fill="#f0cf98"/>
+      <!-- right page, its inner edge licking upward -->
+      <path d="M512 790C590 730 700 722 812 752V566C742 548 690 536 664 494C642 458 650 410 676 356C590 398 540 476 526 560Z" fill="url(#right)"/>
+      <!-- left page -->
+      <path d="M512 790C434 730 324 722 212 752V566C310 546 372 520 398 456C428 382 440 300 556 214C540 300 566 350 586 408C612 484 600 560 512 640Z" fill="url(#left)"/>
+      <!-- hot leaf standing in the gutter -->
+      <path d="M512 790C474 742 446 700 450 640C455 576 502 540 514 452C556 520 582 572 577 640C572 702 550 744 512 790Z" fill="url(#core)"/>
+    </g>
+  </g>
+  <use href="#sq" fill="none" stroke="url(#rim)" stroke-width="7" clip-path="url(#body)"/>
+</svg>

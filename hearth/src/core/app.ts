@@ -1,0 +1,475 @@
+import * as THREE from 'three';
+import type { BookRecord, Ctx, FireState, QualityTier, Settings, TocEntry, BookSource, UIActions, ViewName } from './contracts';
+import { Director } from './director';
+import { loadSettings, saveSettings } from './settings';
+import { createRoom } from '../room';
+import { createFire } from '../fire';
+import { createAmbience } from '../ambience';
+import { createAudio } from '../audio';
+import { createLibrary } from '../library';
+import { createPipeline } from '../post';
+import { createReader } from '../book';
+import { createShelf } from '../shelf';
+import { createUI } from '../ui';
+
+interface Desktop {
+  platform: string;
+  onOpenFiles?(cb: (files: { name: string; bytes: Uint8Array }[]) => void): void;
+  onMenu?(cb: (command: string) => void): void;
+}
+
+const BOOKCASE = new THREE.Box3(new THREE.Vector3(0.4, 0.9, 0), new THREE.Vector3(2.3, 2.45, 0.4));
+
+export async function startApp(canvas: HTMLCanvasElement): Promise<void> {
+  const settings = loadSettings();
+  const desktop: Desktop | undefined = (window as any).hearthDesktop;
+
+  /* ---------- context ---------- */
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.info.autoReset = false;
+  const maxDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+  let dprCap = maxDpr();
+  const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 40);
+  const fireState: FireState = { intensity: 1, color: new THREE.Color(1, 0.95, 0.9), position: new THREE.Vector3(-0.75, 0.42, 0.2), stoke: settings.stoke };
+  const ctx: Ctx = {
+    renderer, camera, roomScene: new THREE.Scene(), overlayScene: new THREE.Scene(), fire: fireState, envMap: null,
+    quality: settings.quality === 'auto' ? guessQuality(renderer) : settings.quality,
+    reducedMotion: settings.reducedMotion, time: 0,
+    viewport: { width: innerWidth, height: innerHeight, dpr: dprCap },
+  };
+  const applySize = () => {
+    ctx.viewport.width = innerWidth; ctx.viewport.height = innerHeight; ctx.viewport.dpr = dprCap;
+    renderer.setPixelRatio(dprCap);
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / Math.max(1, innerHeight);
+    if (camera.view?.enabled) camera.setViewOffset(innerWidth, innerHeight, camera.view.offsetX, 0, innerWidth, innerHeight);
+    camera.updateProjectionMatrix();
+  };
+  applySize();
+
+  /* ---------- systems ---------- */
+  const library = createLibrary();
+  const audio = createAudio();
+  let view: ViewName = 'home';
+  let entered = false;
+  let source: BookSource | null = null;
+  let busy = false;
+
+  const actions: UIActions = {
+    enter, goto, importFiles: files => { void importFiles(files); },
+    openBook: id => { void openBook(id); }, closeBook: () => { void closeBook(); },
+    removeBook: id => { void library.remove(id).catch(fail); },
+    renameBook: (id, title, author) => { void library.update(id, { title, author }).catch(fail); },
+    next: () => reader.next(), prev: () => reader.prev(), goToPage: p => reader.goTo(p),
+    setZoom: z => reader.setZoom(z),
+    toggleBookmark, search, hoverBook: id => { shelf.focusBook(id); keyboardFocus = id; },
+    setting: (key, value) => { settings[key] = value; applySetting(key); saveSettings(settings); ui.setSettings({ ...settings }); },
+  };
+  const ui = createUI(actions);
+  ui.setSettings({ ...settings });
+  ui.setLoading(0, 'Laying the fire');
+
+  const room = createRoom(ctx);
+  const fire = createFire(ctx);
+  const ambience = createAmbience(ctx);
+  const shelf = createShelf(ctx);
+  const reader = createReader(ctx);
+  const pipeline = createPipeline(ctx);
+  const director = new Director(camera);
+  let keyboardFocus: string | null = null;
+  pipeline.setReveal(0);
+
+  function fail(e: unknown): void {
+    console.error(e);
+    ui.toast(e instanceof Error && e.message ? e.message : 'Something went wrong.', 'error');
+  }
+
+  /* ---------- settings ---------- */
+  function applySetting(key: keyof Settings): void {
+    switch (key) {
+      case 'muted': audio.setMuted(settings.muted); break;
+      case 'volume': audio.setVolume('master', settings.volume); break;
+      case 'fire': audio.setVolume('fire', settings.fire); break;
+      case 'wind': audio.setVolume('wind', settings.wind); break;
+      case 'music': audio.setVolume('music', settings.music); break;
+      case 'stoke': fireState.stoke = settings.stoke; break;
+      case 'paperWarmth': reader.setPaperWarmth(settings.paperWarmth); break;
+      case 'reducedMotion': ctx.reducedMotion = settings.reducedMotion; break;
+      case 'quality': setQuality(settings.quality === 'auto' ? guessQuality(renderer) : settings.quality); break;
+    }
+  }
+  function setQuality(q: QualityTier): void {
+    if (q === ctx.quality) return;
+    ctx.quality = q;
+    for (const s of [room, fire, ambience, shelf, reader]) s.setQuality?.(q);
+    pipeline.setQuality(q);
+    dprCap = maxDpr();
+    resize();
+  }
+
+  /* ---------- books on the shelf ---------- */
+  let shelfKey = '';
+  let shelfJob: Promise<void> = Promise.resolve();
+  function syncBooks(books: BookRecord[]): Promise<void> {
+    ui.setBooks(books, library.persistent);
+    const key = books.map(b => `${b.id}|${b.title}|${b.author}`).join('\n');
+    if (key === shelfKey) return shelfJob;
+    shelfKey = key;
+    shelfJob = shelfJob.catch(() => {}).then(() => shelf.setBooks(books));
+    return shelfJob;
+  }
+
+  async function importFiles(files: File[]): Promise<void> {
+    if (!files.length) return;
+    if (view === 'reading') await closeBook();
+    if (view !== 'shelf') goto('shelf');
+    let last: BookRecord | null = null;
+    for (const file of files) {
+      const before = new Set(library.list().map(b => b.id));
+      try {
+        const rec = await library.importFile(file, p => ui.setImport(p));
+        await syncBooks(library.list());
+        last = rec;
+        if (before.has(rec.id)) ui.toast(`“${rec.title}” is already on your shelf.`);
+        else { shelf.celebrate(rec.id); setTimeout(() => audio.play('thud', 0.7), 650); }
+      } catch (e) { fail(e); }
+    }
+    ui.setImport(null);
+    if (last) { keyboardFocus = last.id; shelf.focusBook(last.id); }
+  }
+
+  /* ---------- navigation ---------- */
+  function enter(): void {
+    if (entered) return;
+    entered = true;
+    void audio.unlock().then(() => (['muted', 'volume', 'fire', 'wind', 'music'] as const).forEach(applySetting)).catch(() => {});
+    if (ctx.reducedMotion) director.cut('home'); else director.arrive(4.2);
+    revealTarget = 1;
+    ui.setView('home');
+  }
+
+  function goto(v: 'home' | 'shelf'): void {
+    if (view === 'reading') { void closeBook(v); return; }
+    setView(v);
+  }
+  function setView(v: ViewName, seconds?: number): void {
+    view = v;
+    clearHover();
+    if (ctx.reducedMotion) director.cut(v); else director.go(v, seconds);
+    ui.setView(v);
+  }
+  function clearHover(): void {
+    keyboardFocus = null; shelf.focusBook(null); shelf.pointer(null); ui.setHover(null, null); lastHover = null;
+  }
+
+  async function openBook(id: string): Promise<void> {
+    if (busy || view === 'reading') return;
+    busy = true;
+    let taken = false;
+    try {
+      const next = await library.open(id);
+      clearHover();
+      const pose = shelf.take(id);
+      if (!pose) throw new Error('That book could not be found on the shelf.');
+      taken = true;
+      source = next;
+      audio.play('slide', 0.8);
+      ui.setToc([]);
+      void next.toc().then(t => { if (source === next) ui.setToc(t as TocEntry[]); }).catch(() => {});
+      reader.setBookmarks(next.record.bookmarks);
+      setView('reading', 1.9);
+      void library.update(id, { lastOpenedAt: Date.now() }).catch(() => {});
+      await reader.open(next, pose, next.record.lastPage);
+    } catch (e) {
+      if (taken) shelf.put(id);
+      source?.dispose(); source = null;
+      if ((view as ViewName) === 'reading') setView('shelf');
+      fail(e);
+    } finally { busy = false; }
+  }
+
+  async function closeBook(to: 'home' | 'shelf' = 'shelf'): Promise<void> {
+    if (busy || !source) return;
+    busy = true;
+    const closing = source;
+    const id = closing.record.id;
+    try {
+      const slot = shelf.slotPose(id);
+      setView(to, 1.9);
+      if (slot) await reader.close(slot);
+    } catch (e) { fail(e); }
+    finally {
+      shelf.put(id);
+      audio.play('thud', 0.35);
+      closing.dispose();
+      source = null;
+      ui.setReader(reader.state, null);
+      busy = false;
+    }
+  }
+
+  function toggleBookmark(page: number): void {
+    if (!source) return;
+    const cur = library.list().find(b => b.id === source!.record.id)?.bookmarks ?? [];
+    const next = cur.includes(page) ? cur.filter(p => p !== page) : [...cur, page].sort((a, b) => a - b);
+    source.record.bookmarks = next;
+    reader.setBookmarks(next);
+    void library.update(source.record.id, { bookmarks: next }).catch(fail);
+    ui.setReader(reader.state, source.record);
+  }
+
+  async function search(query: string): Promise<{ page: number; snippet: string }[]> {
+    const src = source;
+    const q = query.trim().toLowerCase();
+    if (!src || q.length < 2) return [];
+    const out: { page: number; snippet: string }[] = [];
+    for (let i = 0; i < src.pageCount && out.length < 80; i++) {
+      if (source !== src) return [];
+      const text = (await src.pageText(i)).replace(/\s+/g, ' ');
+      const at = text.toLowerCase().indexOf(q);
+      if (at < 0) continue;
+      const a = Math.max(0, at - 42), b = Math.min(text.length, at + q.length + 60);
+      out.push({ page: i, snippet: `${a ? '…' : ''}${text.slice(a, b)}${b < text.length ? '…' : ''}` });
+    }
+    return out;
+  }
+
+  let savedPage = -1;
+  reader.onState(s => {
+    ui.setReader(s, source?.record ?? null);
+    const page = s.right ?? s.left;
+    if (source && s.phase === 'reading' && page !== null && page !== savedPage) {
+      savedPage = page;
+      source.record.lastPage = page;
+      void library.update(source.record.id, { lastPage: page }).catch(() => {});
+    }
+  });
+  reader.onSound((e, k) => audio.play(e, k));
+
+  /* ---------- pointer input ---------- */
+  const ndc = new THREE.Vector2(9, 9);
+  const ray = new THREE.Raycaster();
+  const hit = new THREE.Vector3();
+  const pointers = new Map<number, { x: number; y: number }>();
+  let inside = false, down: { x: number; y: number; id: number; consumed: boolean; moved: boolean } | null = null;
+  let pinch: { dist: number; zoom: number } | null = null;
+  let lastHover: string | null = null;
+  let wheelAcc = 0, wheelLock = 0;
+
+  const toNdc = (e: { clientX: number; clientY: number }) => ndc.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  const pinchDist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!entered || e.button > 0) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    toNdc(e); inside = true;
+    if (pointers.size === 2 && view === 'reading') {
+      if (down?.consumed) reader.pointerUp(ndc);
+      down = null; pinch = { dist: pinchDist(), zoom: reader.state.zoom };
+      return;
+    }
+    if (pointers.size > 1) return;
+    down = { x: e.clientX, y: e.clientY, id: e.pointerId, consumed: view === 'reading' && reader.pointerDown(ndc), moved: false };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!entered) return;
+    const prev = pointers.get(e.pointerId);
+    if (prev) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    toNdc(e); inside = true;
+    director.setPointer(ndc.x, ndc.y);
+    if (keyboardFocus && !down && (Math.abs(e.movementX) + Math.abs(e.movementY) > 1)) { keyboardFocus = null; shelf.focusBook(null); }
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const mid = new THREE.Vector2(((a.x + b.x) / innerWidth) - 1, 1 - (a.y + b.y) / innerHeight);
+      reader.setZoom((pinch.zoom * pinchDist()) / Math.max(1, pinch.dist), mid);
+      return;
+    }
+    if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
+    if (view !== 'reading') return;
+    if (down?.consumed || !down) reader.pointerMove(ndc);
+    else if (prev && reader.state.zoom > 1.01) reader.pan(e.clientX - prev.x, e.clientY - prev.y);
+  });
+  const release = (e: PointerEvent, cancelled: boolean) => {
+    pointers.delete(e.pointerId);
+    if (pinch) { if (pointers.size < 2) pinch = null; return; }
+    if (!down || e.pointerId !== down.id) return;
+    const d = down; down = null;
+    toNdc(e);
+    if (d.consumed) { reader.pointerUp(ndc); return; }
+    if (d.moved || cancelled) return;
+    click();
+    if (e.pointerType !== 'mouse') { inside = false; }
+  };
+  canvas.addEventListener('pointerup', e => release(e, false));
+  canvas.addEventListener('pointercancel', e => release(e, true));
+  canvas.addEventListener('pointerleave', () => { if (!down) inside = false; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  function overFire(): boolean {
+    ray.setFromCamera(ndc, camera);
+    return ray.intersectObject(fire.hitTarget, true).length > 0;
+  }
+  function overBookcase(): boolean {
+    ray.setFromCamera(ndc, camera);
+    return ray.ray.intersectBox(BOOKCASE, hit) !== null;
+  }
+  function click(): void {
+    if (view === 'reading') { if (reader.state.phase === 'reading' && reader.state.zoom < 1.01) void closeBook(); return; }
+    if (overFire()) { fire.poke(); audio.play('poke', 1); return; }
+    if (view === 'home') { if (overBookcase()) setView('shelf'); return; }
+    const id = shelf.pointer(ndc);
+    if (id) void openBook(id);
+    else if (!overBookcase()) setView('home');
+  }
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!entered) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (view === 'reading') {
+      toNdc(e);
+      if (e.ctrlKey || e.metaKey) { reader.setZoom(reader.state.zoom * Math.exp(-dy * 0.01), ndc); return; }
+      if (reader.state.zoom > 1.01) { reader.pan(-dx, -dy); return; }
+    }
+    // Trackpads emit long inertial tails; one gesture should turn one page.
+    const now = performance.now();
+    if (now < wheelLock) { wheelLock = Math.max(wheelLock, now + 60); return; }
+    wheelAcc += Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    if (Math.abs(wheelAcc) < 60) return;
+    const forward = wheelAcc > 0; wheelAcc = 0; wheelLock = now + 260;
+    if (view === 'reading') forward ? reader.next() : reader.prev();
+    else if (view === 'home' && !forward) setView('shelf');
+    else if (view === 'shelf' && forward) setView('home');
+  }, { passive: false });
+
+  function updateHover(): void {
+    let id: string | null = null;
+    if (view === 'shelf' && !busy) {
+      id = inside && !ui.capturing ? shelf.pointer(ndc) : shelf.pointer(null);
+      id = keyboardFocus ?? id;
+    }
+    const rec = id ? library.list().find(b => b.id === id) ?? null : null;
+    if (id !== lastHover) { lastHover = id; if (id) audio.play('hover', 0.5); }
+    if (view === 'shelf') ui.setHover(rec, id ? shelf.labelAnchor(id) : null);
+    let cursor = 'default';
+    if (view === 'reading') cursor = reader.cursor;
+    else if (inside && entered) cursor = id || overFire() || (view === 'home' && overBookcase()) ? 'pointer' : 'default';
+    if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
+  }
+
+  /* ---------- frame ---------- */
+  let reveal = 0, revealTarget = 0, last = performance.now(), running = true, dprCheck = 0;
+  function resize(): void {
+    applySize();
+    director.refit();
+    pipeline.resize();
+    for (const s of [room, fire, ambience, shelf, reader]) s.resize?.();
+  }
+  function frame(now: number): void {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+    last = now;
+    step(dt);
+  }
+  // An open contents/search drawer would cover the right-hand page, so the whole view slides left to make room.
+  let slide = 0;
+  function slideForDrawer(dt: number): void {
+    const open = view === 'reading' && innerWidth > 900 && document.querySelector('.hearth-ui.has-drawer') !== null;
+    const want = open ? Math.min(190, innerWidth * 0.13) : 0;
+    if (slide === want) return;
+    slide = Math.abs(want - slide) < 0.5 ? want : slide + (want - slide) * Math.min(1, dt * (ctx.reducedMotion ? 60 : 6));
+    if (slide) camera.setViewOffset(innerWidth, innerHeight, slide, 0, innerWidth, innerHeight);
+    else camera.clearViewOffset();
+  }
+  function step(dt: number): void {
+    ctx.time += dt;
+    renderer.info.reset();
+    fire.update(dt); room.update(dt); ambience.update(dt); shelf.update(dt);
+    director.update(dt, ctx.time, ctx.reducedMotion);
+    slideForDrawer(dt);
+    reader.update(dt);
+    updateHover();
+    if (reveal !== revealTarget) {
+      const rate = ctx.reducedMotion ? 2 : 0.45;
+      reveal = Math.min(revealTarget, reveal + dt * rate);
+      pipeline.setReveal(reveal * reveal * (3 - 2 * reveal));
+    }
+    pipeline.setFocus(reader.state.focus);
+    audio.update(dt, fireState, reader.state.focus);
+    pipeline.render(dt);
+    dprCheck += dt;
+    if (dprCheck > 1.5 && entered) {
+      dprCheck = 0;
+      const want = Math.min(maxDpr(), pipeline.stats.suggestedDpr);
+      if (Math.abs(want - dprCap) > 0.05) { dprCap = want; resize(); }
+    }
+  }
+
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); running = false; ui.toast('The graphics driver paused. Reload to relight the fire.', 'error'); });
+  window.addEventListener('pagehide', () => { if (source) void library.update(source.record.id, { lastPage: source.record.lastPage }); });
+
+  desktop?.onMenu?.(command => {
+    if (!entered) return;
+    const s = reader.state, page = s.right ?? s.left;
+    const reading = view === 'reading';
+    switch (command) {
+      case 'home': goto('home'); break;
+      case 'shelf': goto('shelf'); break;
+      case 'close-book': void closeBook(); break;
+      case 'next-page': if (reading) reader.next(); break;
+      case 'prev-page': if (reading) reader.prev(); break;
+      case 'zoom-in': if (reading) reader.setZoom(s.zoom * 1.25); break;
+      case 'zoom-out': if (reading) reader.setZoom(s.zoom / 1.25); break;
+      case 'zoom-reset': if (reading) reader.setZoom(1); break;
+      case 'toggle-bookmark': if (reading && page !== null) toggleBookmark(page); break;
+      // The drawers belong to the UI, which already listens for these keys.
+      case 'contents': window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true })); break;
+      case 'find': window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true })); break;
+    }
+  });
+
+  /* ---------- load ---------- */
+  library.onChange(books => { void syncBooks(books); });
+  room.onProgress(p => ui.setLoading(p * 0.85, p < 0.5 ? 'Laying the fire' : 'Drawing the curtains'));
+  const libraryReady = library.init().then(() => syncBooks(library.list()));
+  await room.ready;
+  ui.setLoading(0.88, 'Lighting the kindling');
+  await fire.ready;
+  fire.setCandles(room.candleWicks);
+  ambience.attach(room);
+  ui.setLoading(0.94, 'Dusting the shelves');
+  await libraryReady;
+  // Files opened with the app arrive the moment this registers, so the library must be up first.
+  desktop?.onOpenFiles?.(files => {
+    void importFiles(files.map(f => new File([f.bytes as BlobPart], f.name, { type: 'application/pdf' })));
+  });
+  (['stoke', 'paperWarmth', 'reducedMotion'] as const).forEach(applySetting);
+  // Two frames behind the curtain compile shaders and upload textures before anyone is watching.
+  director.update(0.016, 0, true);
+  step(0.016); step(0.016);
+  ui.setLoading(1);
+  ui.setReady();
+  last = performance.now();
+  requestAnimationFrame(frame);
+
+  (window as any).__hearth = { ctx, room, fire, ambience, shelf, reader, library, pipeline, director, audio, ui, actions, settings, step, get view() { return view; } };
+  (window as any).__ready = true;
+}
+
+function guessQuality(renderer: THREE.WebGLRenderer): QualityTier {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+  if (/swiftshader|llvmpipe|software|basic render/.test(name)) return 'low';
+  if (/mobile|android|iphone|ipad/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 500) return 'medium';
+  if (/rtx|radeon rx|apple m\d+ (max|ultra|pro)/.test(name)) return 'ultra';
+  if (/intel/.test(name) && !/arc/.test(name)) return 'medium';
+  return 'high';
+}

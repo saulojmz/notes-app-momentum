@@ -1,0 +1,716 @@
+import * as THREE from 'three';
+import type { BookPose, BookRecord, BookSource, Ctx, QualityTier, Reader, ReaderState } from '../core/contracts';
+import { bookDims } from '../core/dims';
+import { SHELF_LIGHT } from '../shelf/material';
+import { BookCase, caseDims, lightUniforms } from './case';
+import { PageBlock } from './block';
+import { Occlusion, type Occluder } from './occlusion';
+import { PageCache } from './pages';
+import { blankFace, loadPaperTextures, sharedUniforms, type Face } from './paper';
+import { Sheet } from './sheet';
+import { EPS, Shape, mix, sat, smooth, type CaseDims } from './shape';
+import { Trim } from './trim';
+import { TUNE } from './tunables';
+
+type SoundName = 'lift' | 'turn' | 'open' | 'close' | 'slide';
+
+/** A leaf in the air, separating spread `a` (when it lies right) from spread `b` (when it lies left). */
+interface Flight {
+  sheet: Sheet; a: number; b: number;
+  goal: 0 | 1; mode: 'auto' | 'drag' | 'peek';
+  q: number; vel: number;
+  from: number; v0: number; t: number; dur: number;
+  front: Face; back: Face; landed: boolean; phi: number;
+}
+
+interface Book {
+  source: BookSource; d: CaseDims; shape: Shape; casing: BookCase; cache: PageCache;
+  blocks: [PageBlock, PageBlock]; leaves: number; maxSpread: number; root: THREE.Group; art: Promise<void>;
+}
+
+/** The reader also exposes a small extra surface; both are optional for callers. */
+export interface BookReader extends Reader {
+  /** Builds the binding and decodes the cover ahead of open(), so even the first frame is complete. */
+  prepare(source: BookSource): Promise<void>;
+  tune: typeof TUNE;
+  debug: {
+    /** Holds the opening timeline at 0 (shelf) … 1 (reading); null releases it. */
+    hold(progress: number | null): void;
+    /** Freezes one forward turn at q; `corner` −1 bottom, 1 top, 0 none. */
+    turn(q: number | null, corner?: number): void;
+    stats(): Record<string, unknown>;
+    timeline: number;
+  };
+}
+
+const TOTAL = () => TUNE.openAt + TUNE.openSeconds;
+const easeIO = (t: number) => { const u = sat(t); return u * u * u * (u * (u * 6 - 15) + 10); };
+const hermite = (a: number, va: number, b: number, t: number) => {
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * va + (3 * t2 - 2 * t3) * b;
+};
+
+export function createReader(ctx: Ctx): BookReader {
+  const { renderer, camera, overlayScene, fire } = ctx;
+  const shared = sharedUniforms();
+  const lights = lightUniforms();
+  const occlusion = new Occlusion();
+  shared.uOccL.value = occlusion.left; shared.uOccR.value = occlusion.right;
+  const aniso = renderer.capabilities.getMaxAnisotropy();
+  void loadPaperTextures(shared, aniso);
+
+  const rig = new THREE.Group();
+  rig.visible = false;
+  overlayScene.add(rig);
+
+  const grid = ctx.quality === 'low' ? { ns: 40, ny: 14 } : { ns: 56, ny: 20 };
+  const statics = [new Sheet(shared, grid), new Sheet(shared, grid)];
+  const ghosts = [new Sheet(shared, grid), new Sheet(shared, grid)];
+  const pool: Sheet[] = Array.from({ length: 10 }, () => new Sheet(shared, grid));
+  const free = [...pool];
+  const leftFaces: [Face, Face] = [blankFace(), blankFace()], rightFaces: [Face, Face] = [blankFace(), blankFace()];
+  const occluders: Occluder[] = [];
+  const trim = new Trim(lights, shared);
+
+  let book: Book | null = null;
+  let prepared: Book | null = null;
+  const flights: Flight[] = [];
+  let spread = 0, target = 0, sinceLaunch = 9, riffleLeft = 0, riffling = false;
+  let clock = 0, heading: 0 | 1 | -1 = 0, held: number | null = null;
+  let fromPose: BookPose | null = null;
+  let done: (() => void) | null = null;
+  let startSpread = 0;
+  let zoom = 1, zoomTo = 1, settle = 0;
+  const pan = new THREE.Vector2(), panTo = new THREE.Vector2();
+  let warmth = 0.45, bookmarks: number[] = [];
+  let staticVersion = -1, occDirty = true, wantKey = '';
+  let ghostFade = 0, fade = 1, fadeTo = 1;
+  let distance = 0.45;
+  let frozen: { q: number; corner: number } | null = null;
+  let keepAlive: (() => void)[] = [];
+  const played = { open: false, close: false, slide: false };
+
+  const state: ReaderState = { phase: 'closed', left: null, right: null, pageCount: 0, zoom: 1, focus: 0 };
+  const stateCbs = new Set<(s: ReaderState) => void>();
+  const soundCbs = new Set<(e: SoundName, k: number) => void>();
+  const emit = () => { const s = { ...state }; for (const cb of stateCbs) cb(s); };
+  const sound = (e: SoundName, k: number) => { for (const cb of soundCbs) cb(e, k); };
+  let cursor = 'default';
+
+  /* ---------- scratch ---------- */
+  const camQ = new THREE.Quaternion(), camP = new THREE.Vector3(), camInv = new THREE.Quaternion();
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), qa = new THREE.Quaternion(), eul = new THREE.Euler();
+  const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), vc = new THREE.Vector3(), centre = new THREE.Vector3();
+  const inv = new THREE.Matrix4(), ro = new THREE.Vector3(), rd = new THREE.Vector3();
+  const lum = new THREE.Color();
+
+  /* ---------- pages ---------- */
+  const leftPage = (s: number) => (s >= 1 ? 2 * s : null);
+  const rightPage = (s: number) => { const p = 2 * s + 1; return book && p < book.source.pageCount ? p : null; };
+  const spreadOf = (page: number) => Math.min(book?.maxSpread ?? 0, Math.max(0, page >> 1));
+
+  function setPages(s: number) {
+    const l = leftPage(s), r = rightPage(s);
+    const left = l !== null && book && l < book.source.pageCount ? l : null;
+    if (state.left === left && state.right === r) return;
+    state.left = left; state.right = r; emit();
+  }
+
+  function fillFace(f: Face, page: number | null, endpaper: boolean) {
+    f.marble = endpaper; f.map = null; f.ink = 0;
+    if (page === null || !book) return;
+    const t = book.cache.get(page);
+    if (!t) return;
+    f.map = t.tex; f.ink = t.born < 0 ? 1 : smooth(0, 0.22, ctx.time - t.born);
+    const pageAspect = book.d.w / book.d.h, r = t.aspect / pageAspect;
+    // Boards overhang the block, so the leaf is never exactly the PDF's shape; small differences are absorbed.
+    if (Math.abs(Math.log(r)) < 0.06) f.rect.set(1, -1, 0, 1);
+    else if (r > 1) f.rect.set(1, -r, 0, 0.5 + 0.5 * r);
+    else f.rect.set(1 / r, -1, 0.5 - 0.5 / r, 1);
+  }
+
+  /* ---------- building ---------- */
+  function build(source: BookSource): Book {
+    const dims = bookDims(source.record), d = caseDims(dims), shape = new Shape(d);
+    const casing = new BookCase(source.record, dims, d, lights, shared, aniso);
+    const edge = new THREE.Color(casing.style.pageEdge).lerp(new THREE.Color(1, 0.95, 0.85), 0.35);
+    const blocks: [PageBlock, PageBlock] = [new PageBlock(-1, shared, edge, casing.style.seed), new PageBlock(1, shared, edge, casing.style.seed)];
+    const pc = source.pageCount, leaves = Math.max(1, Math.ceil((pc - 1) / 2));
+    const root = new THREE.Group();
+    root.add(casing.mesh, blocks[0].mesh, blocks[1].mesh);
+    return {
+      source, d, shape, casing, blocks, leaves, maxSpread: 2 * leaves < pc ? leaves : leaves - 1, root,
+      cache: new PageCache(source, renderer, ctx.quality), art: casing.loadArt(renderer),
+    };
+  }
+
+  function marbleColours(accent: string) {
+    const a = new THREE.Color(accent), hsl = { h: 0, s: 0, l: 0 }; a.getHSL(hsl);
+    // Tonal rather than showy: the endpaper sits right next to page one.
+    const sat1 = Math.min(0.5, hsl.s * 0.8 + 0.06);
+    shared.uMarbleA.value.setHSL(hsl.h, sat1, 0.10);
+    shared.uMarbleB.value.setHSL((hsl.h + 0.05) % 1, sat1 * 0.75, 0.205);
+    shared.uMarbleC.value.setHSL((hsl.h + 0.04) % 1, sat1 * 0.85, 0.15);
+    shared.uMarbleD.value.set('#67501f');
+  }
+
+  function drop(b: Book) {
+    b.root.removeFromParent();
+    b.casing.dispose(); b.blocks[0].dispose(); b.blocks[1].dispose(); b.cache.dispose();
+  }
+
+  function mount(b: Book) {
+    book = b;
+    for (const s of [...statics, ...ghosts, ...pool]) b.root.add(s.mesh);
+    b.root.add(trim.group);
+    rig.add(b.root);
+    marbleColours(b.casing.style.accent);
+    trim.setRibbon(b.casing.style.band[0]);
+    trim.setPages(bookmarks);
+    shared.uSize.value.set(b.d.w, b.d.h);
+    staticVersion = -1; wantKey = ''; occDirty = true;
+  }
+
+  function clearFlights() {
+    for (const f of flights) { f.sheet.mesh.visible = false; free.push(f.sheet); }
+    flights.length = 0; drag = null;
+  }
+
+  /* ---------- turning ---------- */
+  function current(): number {
+    for (let i = flights.length - 1; i >= 0; i--) if (flights[i].goal === 1) return flights[i].b;
+    return flights.length ? flights[0].a : spread;
+  }
+
+  function send(f: Flight, goal: 0 | 1, dur: number, v?: number) {
+    f.goal = goal; f.mode = 'auto'; f.from = f.q; f.v0 = v ?? f.vel; f.t = 0; f.dur = dur;
+  }
+
+  function spawn(a: number, b: number, dir: 1 | -1): Flight | null {
+    const sheet = free.pop();
+    if (!sheet || !book) return null;
+    const q = dir > 0 ? 0 : 1, lean = (Math.random() - 0.35) * 0.32;
+    const f: Flight = { sheet, a, b, goal: dir > 0 ? 1 : 0, mode: 'auto', q, vel: 0, from: q, v0: 0, t: 0, dur: 1, front: blankFace(), back: blankFace(), landed: false, phi: 0 };
+    // Fingers usually take the upper corner on the right and the page swings very slightly askew.
+    Object.assign(sheet.pose, { dir, phi: lean, twist: lean * 0.9, curlAmount: 0.46 + Math.random() * 0.12, q, peel: 0 });
+    dir > 0 ? flights.push(f) : flights.unshift(f);
+    sheet.mesh.visible = true; sheet.mat.uniforms.uAlpha.value = 1; sheet.mat.uniforms.uFly.value = 1;
+    return f;
+  }
+
+  function launch() {
+    if (!book || drag || frozen) return;
+    const cur = current();
+    if (target === cur) { riffleLeft = 0; if (!flights.length) riffling = false; return; }
+    const fwd = target > cur, left = Math.abs(target - cur);
+    const dur = riffling ? TUNE.riffleSeconds : left > 1 || flights.length ? TUNE.quickTurnSeconds : TUNE.turnSeconds;
+    // A leaf already in the air that heads the other way simply changes its mind.
+    const back = fwd ? flights.find(f => f.goal === 0) : [...flights].reverse().find(f => f.goal === 1);
+    if (back) {
+      const peek = back.mode === 'peek';
+      send(back, fwd ? 1 : 0, peek ? dur : 0.2 + 0.5 * Math.abs((fwd ? 1 : 0) - back.q), peek ? (fwd ? 0.5 : -0.5) : undefined);
+      back.landed = false; sinceLaunch = 0;
+      if (peek) sound('lift', 0.7);
+      return;
+    }
+    if (sinceLaunch < (riffling ? TUNE.riffleGap : TUNE.turnGap)) return;
+    if (flights.length >= (riffling ? TUNE.riffleSheets + 1 : TUNE.maxInFlight)) return;
+    const step = riffleLeft > 0 ? Math.max(1, Math.ceil(left / riffleLeft)) : 1;
+    if (riffleLeft > 0) riffleLeft--;
+    const to = fwd ? cur + step : cur - step;
+    const f = spawn(Math.min(cur, to), Math.max(cur, to), fwd ? 1 : -1);
+    if (!f) return;
+    send(f, fwd ? 1 : 0, dur * (0.95 + Math.random() * 0.1), fwd ? 0.45 : -0.45);
+    sinceLaunch = 0;
+    sound('lift', riffling ? 0.35 : 0.75);
+  }
+
+  function navigate(to: number) {
+    if (!book) return;
+    to = Math.max(0, Math.min(book.maxSpread, to));
+    if (to === target) return;
+    if (ctx.reducedMotion && state.phase === 'reading') { crossfade(to); return; }
+    target = to;
+    const n = Math.abs(target - current());
+    riffling = n > 3; riffleLeft = riffling ? Math.min(n, TUNE.riffleSheets) : 0;
+    if (state.phase === 'reading') setPages(target);
+  }
+
+  function crossfade(to: number) {
+    if (!book) return;
+    clearFlights();
+    for (let i = 0; i < 2; i++) {
+      const g = ghosts[i], s = statics[i];
+      g.pose.dir = 1; g.pose.q = s.pose.q; g.pose.lift = EPS * 2; g.pose.curlAmount = 0; g.bend(book.shape, false);
+      const l = blankFace(), r = blankFace();
+      if (i === 0) { fillFace(r, leftPage(spread), spread === 0); } else fillFace(l, rightPage(spread), spread >= book.leaves);
+      g.faces(l, r);
+      Object.assign(g.mat.uniforms.uSide, { value: i ? 1 : -1 }); g.mat.uniforms.uFly.value = 0;
+      g.mesh.visible = true; g.mesh.renderOrder = 5;
+    }
+    ghostFade = 1; spread = target = to; setPages(to); sound('turn', 0.4);
+    staticVersion = -1; occDirty = true;
+  }
+
+  /* ---------- pointer ---------- */
+  interface Drag { side: 1 | -1; s: number; y: number; ndc: THREE.Vector2; down: THREE.Vector2; at: number; flight: Flight | null; moved: boolean; x: number; py: number }
+  let drag: Drag | null = null;
+  const hover = new THREE.Vector2(9, 9);
+
+  function pick(ndc: THREE.Vector2): { x: number; y: number } | null {
+    if (!book) return null;
+    ray(ndc);
+    if (Math.abs(rd.z) < 1e-6) return null;
+    const t = -ro.z / rd.z;
+    return t > 0 ? { x: ro.x + rd.x * t, y: ro.y + rd.y * t } : null;
+  }
+  /** Pointer ray in the gutter frame → ro, rd. */
+  function ray(ndc: THREE.Vector2) {
+    book!.root.updateWorldMatrix(true, false);
+    inv.copy(book!.root.matrixWorld).invert();
+    ro.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
+    rd.set(ndc.x, ndc.y, 0.5).unproject(camera).applyMatrix4(inv).sub(ro);
+  }
+  const canTurn = (side: 1 | -1) => !!book && (side > 0 ? target < book.maxSpread : target > 0);
+  const reach = () => (book ? book.d.w + book.d.square + Math.max(book.shape.hingeL, book.shape.hingeR) + 0.004 : 0);
+
+  function startDrag(d: Drag): boolean {
+    if (!book || !canTurn(d.side) || target !== current()) return false;
+    const peek = d.side > 0 ? flights.find(f => f.mode === 'peek' && f.goal === 0) : flights.find(f => f.mode === 'peek' && f.goal === 1);
+    if (!peek && (flights.length >= TUNE.maxInFlight || flights.some(f => (d.side > 0 ? f.goal === 0 : f.goal === 1)))) return false;
+    const cur = current(), f = peek ?? spawn(d.side > 0 ? cur : cur - 1, d.side > 0 ? cur + 1 : cur, d.side);
+    if (!f) return false;
+    f.mode = 'drag'; f.vel = 0; d.flight = f;
+    // Until released it counts as staying where it came from.
+    f.goal = d.side > 0 ? 0 : 1;
+    f.sheet.pose.curlAmount = 0.92;
+    sound('lift', 0.8);
+    return true;
+  }
+
+  function followPointer(d: Drag, dt: number) {
+    const f = d.flight!, b = book!, pose = f.sheet.pose, { w, h } = b.d;
+    ray(d.ndc);
+    const flat = -ro.z / rd.z, px = (ro.x + rd.x * flat) * d.side, py = ro.y + rd.y * flat;
+    const travelled = Math.max(0, d.s - px), dy = py - d.y;
+    const corner = d.y / (h / 2), done = d.side > 0 ? f.q : 1 - f.q;
+    let phi = Math.atan2(-dy, travelled + 0.07 * w) * 1.1 + corner * 0.40 * (1 - smooth(0.05, 0.45, done));
+    phi = Math.max(-0.88, Math.min(0.88, phi));
+    const k = 1 - Math.exp(-dt * 16);
+    f.phi += (phi - f.phi) * k;
+    pose.peel += (smooth(0.12, 0.6, Math.abs(phi)) * (Math.sign(phi) === Math.sign(corner) ? 1 : 0) - pose.peel) * k;
+    pose.phi = f.phi; pose.twist += (corner * 0.34 - dy / h * 0.3 - pose.twist) * k;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 13; i++) {
+      const m = (lo + hi) / 2;
+      pose.q = d.side > 0 ? m : 1 - m; pose.prepare(b.shape);
+      const p = pose.at(d.s, d.y), t = (p[2] - ro.z) / rd.z;
+      (p[0] - (ro.x + rd.x * t)) * d.side > 0 ? (lo = m) : (hi = m);
+    }
+    const want = d.side > 0 ? (lo + hi) / 2 : 1 - (lo + hi) / 2;
+    const next = f.q + (want - f.q) * (1 - Math.exp(-dt * 34));
+    if (dt > 0) f.vel += ((next - f.q) / dt - f.vel) * (1 - Math.exp(-dt * 18));
+    f.q = pose.q = next;
+  }
+
+  function endDrag() {
+    const d = drag!; drag = null;
+    const f = d.flight;
+    if (!f) return;
+    const go = d.side > 0 ? f.q + f.vel * 0.2 : 1 - f.q - f.vel * 0.2;
+    const commit = go > 0.42;
+    const goal = (d.side > 0 ? (commit ? 1 : 0) : commit ? 0 : 1) as 0 | 1;
+    send(f, goal, 0.2 + 0.52 * Math.abs(goal - f.q), Math.max(-6, Math.min(6, f.vel)));
+    f.landed = !commit;
+    if (commit) { target = d.side > 0 ? f.b : f.a; setPages(target); }
+  }
+
+  function updatePeek() {
+    if (!book || drag || frozen || state.phase !== 'reading' || zoomTo > 1.01 || ctx.reducedMotion) return;
+    const p = pick(hover), { w, h } = book.d;
+    const side: 1 | -1 = p && p.x > 0 ? 1 : -1;
+    const on = !!p && Math.abs(p.x) > w * 0.80 && Math.abs(p.x) < reach() && Math.abs(p.y) < h / 2 + 0.004 && Math.abs(p.y) > h * 0.27 && canTurn(side);
+    const cur = flights.find(f => f.mode === 'peek');
+    if (cur && (!on || (cur.goal === 0) !== side > 0)) { send(cur, cur.goal, 0.28); return; }
+    if (on && !cur && !flights.length && target === spread) {
+      const f = spawn(side > 0 ? spread : spread - 1, side > 0 ? spread + 1 : spread, side);
+      if (f) { f.mode = 'peek'; f.goal = side > 0 ? 0 : 1; f.sheet.pose.curlAmount = 1.15; f.sheet.pose.phi = f.phi = Math.sign(p!.y) * 0.62; f.sheet.pose.twist = 0; }
+    }
+  }
+
+  /* ---------- view ---------- */
+  function halfView() { const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distance; return { x: t * camera.aspect, y: t }; }
+  function clampPan(p: THREE.Vector2, z: number) {
+    if (!book) return;
+    const v = halfView(), X = (book.d.w + book.d.square + book.d.block * 0.2) * z, Y = (book.d.H / 2) * z;
+    const mx = Math.max(0, X - v.x * 0.97), my = Math.max(0, Y - v.y * 0.95);
+    p.x = Math.max(-mx, Math.min(mx, p.x)); p.y = Math.max(-my, Math.min(my, p.y));
+  }
+
+  function place() {
+    const b = book!;
+    camera.updateMatrixWorld();
+    camera.matrixWorld.decompose(camP, camQ, v3); camInv.copy(camQ).invert();
+    const { W, H, block, crest } = b.d, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const wide = 2 * (W + block * 0.2);
+    distance = Math.max(H / (2 * tan * TUNE.fillHeight), wide / (2 * tan * camera.aspect * TUNE.fillWidth), camera.near * 4);
+
+    const fly = easeIO(clock / TUNE.flySeconds), opened = easeIO((clock - TUNE.openAt) / TUNE.openSeconds);
+    let done = 0;
+    for (const f of flights) done += (f.b - f.a) * f.q;
+    const base = flights.length ? flights[0].a : spread;
+    b.shape.set((base + done) / b.leaves, Math.PI * (1 - opened));
+
+    // Reading pose, in camera space.
+    eul.set(-TUNE.tilt, 0, 0); q1.setFromEuler(eul);
+    v0.set(pan.x, pan.y, -distance);
+    if (opened < 1 && fromPose) {
+      eul.set(-TUNE.tilt * 0.5, mix(0.34, 0.12, smooth(0.6, 1, clock / TUNE.flySeconds)), 0); q0.setFromEuler(eul);
+      const near = Math.max(distance * 1.1, W / (2 * tan * camera.aspect * 0.8));
+      v3.set(0, 0, -near).applyQuaternion(camQ).add(camP);
+      // Slide straight out of the row, then swing round to the reader.
+      v1.set(-1, 0, 0).applyQuaternion(fromPose.quaternion).multiplyScalar(W * 1.5).add(fromPose.position);
+      v2.set(0.10, 0.015, -near * 1.25).applyQuaternion(camQ).add(camP);
+      const t = fly, u = 1 - t;
+      centre.set(0, 0, 0).addScaledVector(fromPose.position, u * u * u).addScaledVector(v1, 3 * u * u * t).addScaledVector(v2, 3 * u * t * t).addScaledVector(v3, t * t * t);
+      qa.copy(camQ).multiply(q0);
+      q0.copy(fromPose.quaternion).slerp(qa, easeIO((clock / TUNE.flySeconds - 0.2) / 0.8));
+      q0.premultiply(camInv).slerp(q1, opened);
+      vc.set(W / 2 - crest, 0, (b.shape.tl - b.shape.tr) / 2).applyQuaternion(q0);
+      centre.sub(camP).applyQuaternion(camInv).sub(vc);
+      v0.lerp(centre, 1 - opened);
+      b.root.quaternion.copy(q0);
+    } else b.root.quaternion.copy(q1);
+    rig.quaternion.copy(camQ);
+    rig.position.copy(v0).applyQuaternion(camQ).add(camP);
+    rig.scale.set(zoom, zoom, 1);
+    rig.updateMatrixWorld(true);
+  }
+
+  function light() {
+    const b = book!, up = smooth(0.3, 1.25, clock), I = fire.intensity;
+    camera.matrixWorld.decompose(camP, camQ, v3);
+    shared.uFace.value.set(0, 0, 1).applyQuaternion(b.root.quaternion).applyQuaternion(camQ).normalize();
+    if (up < 1) shared.uFace.value.lerp(v1.set(0, 0, 1).applyQuaternion(camQ), 1 - up).normalize();
+    shared.uKeyDir.value.set(-0.24, 0.44, 0.86).applyQuaternion(camQ).normalize();
+    shared.uUp.value.set(0, 1, 0).applyQuaternion(b.root.quaternion).applyQuaternion(camQ);
+    shared.uFirePos.value.copy(fire.position);
+    shared.uLevel.value = TUNE.paperLevel * mix(TUNE.roomLevel, 1, up);
+    shared.uBreath.value = 1 + TUNE.flicker * 4 * (I - 1);
+    lum.copy(fire.color);
+    shared.uFireCol.value.set(1.0 * lum.r, 0.60 * lum.g, 0.17 * lum.b).multiplyScalar(0.85 * I * Math.min(1.3, 0.4 + 0.6 * fire.stoke));
+    shared.uTint.value.set(1, mix(0.985, 0.835, warmth), mix(0.95, 0.57, warmth));
+    shared.uKeyShare.value = TUNE.keyShare; shared.uInkGamma.value = TUNE.inkGamma; shared.uShow.value = TUNE.showThrough;
+    shared.uCast.value = TUNE.castShadow; shared.uTrans.value = TUNE.translucency; shared.uFireDirect.value = TUNE.fireDirect; shared.uFibre.value.set(TUNE.fibreNormal, TUNE.fibreAlbedo);
+    shared.uVisible.value = fade;
+
+    lights.uGlowPos.value.copy(fire.position).add(SHELF_LIGHT.fireOffset);
+    lights.uGlowCol.value.copy(SHELF_LIGHT.fireColor).multiply(fire.color).multiplyScalar(SHELF_LIGHT.fireGain * I * mix(1, 0.5, up));
+    lights.uLampCol.value.copy(SHELF_LIGHT.lampColor).multiplyScalar(SHELF_LIGHT.lampGain);
+    lights.uAmbWarm.value.copy(SHELF_LIGHT.ambientWarm).multiplyScalar(I);
+    lights.uKeyCol.value.setRGB(1.0, 0.87, 0.70).multiplyScalar(1.75 * up);
+    lights.uFill.value = 0.075 * up;
+  }
+
+  /* ---------- frame ---------- */
+  function stepFlights(dt: number) {
+    const b = book!;
+    for (const f of flights) {
+      if (f.mode === 'drag' || frozen) continue;
+      const before = f.q;
+      if (f.mode === 'peek') { const want = f.goal === 0 ? 0.052 : 0.948; f.q += (want - f.q) * (1 - Math.exp(-dt * 9)); }
+      else {
+        f.t = Math.min(1, f.t + dt / f.dur);
+        f.q = sat(hermite(f.from, f.v0 * f.dur, f.goal, f.t));
+        if (f.t >= 1) f.q = f.goal;
+      }
+      if (dt > 0) f.vel = (f.q - before) / dt;
+    }
+    if (drag?.flight) followPointer(drag, dt);
+    // Neighbours keep their order: a leaf never overtakes the one in front of it.
+    const gap = (q: number) => 0.004 + 0.30 * q * (1 - q);
+    for (let i = 1; i < flights.length; i++) if (flights[i].goal === 1 || flights[i].mode === 'drag') flights[i].q = Math.min(flights[i].q, Math.max(0, flights[i - 1].q - gap(flights[i - 1].q)));
+    for (let i = flights.length - 2; i >= 0; i--) if (flights[i].goal === 0) flights[i].q = Math.max(flights[i].q, Math.min(1, flights[i + 1].q + gap(flights[i + 1].q)));
+    for (const f of flights) {
+      const p = f.goal === 1 ? f.q : 1 - f.q;
+      if (!f.landed && f.mode === 'auto' && p > 0.93) { f.landed = true; sound('turn', riffling ? 0.45 : 0.8); }
+    }
+    while (flights.length && flights[0].goal === 1 && flights[0].mode === 'auto' && flights[0].t >= 1 && flights[0].q >= 0.9999) { const f = flights.shift()!; spread = f.b; retire(f); }
+    while (flights.length) {
+      const f = flights[flights.length - 1];
+      if (!(f.goal === 0 && f.mode === 'auto' && f.t >= 1 && f.q <= 0.0001)) break;
+      flights.pop(); spread = f.a; retire(f);
+    }
+    void b;
+  }
+  function retire(f: Flight) { f.sheet.mesh.visible = false; free.push(f.sheet); occDirty = true; }
+
+  function request() {
+    const b = book!;
+    const l = flights.length ? flights[0].a : spread, r = flights.length ? flights[flights.length - 1].b : spread;
+    const goal = target;
+    const key = `${l}|${r}|${goal}|${b.cache.level}|${flights.length}|${state.phase === 'reading'}`;
+    if (key === wantKey) return;
+    wantKey = key;
+    const vis: number[] = [], near: number[] = [], pass: number[] = [];
+    const add = (list: number[], s: number) => { for (const p of [2 * s + 1, 2 * s]) if (!vis.includes(p) && !near.includes(p) && !list.includes(p)) list.push(p); };
+    add(vis, goal);
+    if (l !== goal && !riffling) add(vis, l);
+    if (r !== goal && !riffling) add(vis, r);
+    for (const f of flights) for (const p of [2 * f.b, 2 * f.a + 1]) if (!vis.includes(p) && !pass.includes(p)) pass.push(p);
+    const dir = r > l && flights[0]?.goal === 0 ? -1 : 1;
+    for (const o of [dir, -dir, 2 * dir, -2 * dir]) add(near, goal + o);
+    b.cache.want(vis, near, pass);
+  }
+
+  function draw() {
+    const b = book!, sh = b.shape;
+    b.casing.update(sh); b.blocks[0].update(sh); b.blocks[1].update(sh);
+    const l = flights.length ? flights[0].a : spread, r = flights.length ? flights[flights.length - 1].b : spread;
+    const changed = sh.version !== staticVersion;
+    if (changed) {
+      staticVersion = sh.version;
+      for (let i = 0; i < 2; i++) {
+        const s = statics[i];
+        s.pose.dir = 1; s.pose.q = i ? 0 : 1; s.pose.curlAmount = 0; s.pose.twist = 0; s.pose.lift = 0;
+        s.bend(sh, false); s.mesh.visible = true;
+        s.mat.uniforms.uSide.value = i ? 1 : -1; s.mat.uniforms.uFly.value = 0;
+      }
+    }
+    fillFace(leftFaces[0], l >= 1 ? 2 * l - 1 : null, false); fillFace(leftFaces[1], leftPage(l), l === 0);
+    fillFace(rightFaces[0], rightPage(r), r >= b.leaves); fillFace(rightFaces[1], r < b.leaves ? 2 * r + 2 : null, false);
+    statics[0].faces(leftFaces[0], leftFaces[1]); statics[1].faces(rightFaces[0], rightFaces[1]);
+
+    const m = flights.length;
+    occluders.length = 0;
+    for (let i = 0; i < m; i++) {
+      const f = flights[i], u = f.sheet.mat.uniforms;
+      f.sheet.pose.q = f.q;
+      f.sheet.pose.lift = mix(m - i, i + 1, f.q) * EPS;
+      f.sheet.bend(sh, true);
+      occluders.push(f.sheet.occ);
+      fillFace(f.front, 2 * f.a + 1, false); fillFace(f.back, 2 * f.b, false);
+      f.sheet.faces(f.front, f.back);
+      u.uLift.value = Math.pow(Math.sin(Math.PI * sat(f.q)), 1.2) * smooth(0.02, 0.2, Math.min(f.q, 1 - f.q));
+      const ahead = i > 0 ? flights[i - 1].q - f.q : 1, behind = i < m - 1 ? f.q - flights[i + 1].q : 1;
+      u.uCrowd.value.set(mix(0.62, 1, smooth(0, 0.4, ahead)), mix(0.62, 1, smooth(0, 0.4, behind)));
+    }
+    if (m || changed || occDirty) { occlusion.update(sh, occluders, m); occDirty = m > 0; }
+    trim.updateRibbon(sh, ctx.time, ctx.reducedMotion);
+    trim.updateTabs(sh, b.leaves, l, r, leaf => { const f = flights.find(x => leaf >= x.a && leaf < x.b); return f ? f.sheet.pose : null; });
+  }
+
+  function update(dt: number) {
+    if (!book) return;
+    sinceLaunch += dt;
+    if (held !== null) clock = held * TOTAL();
+    else if (heading > 0) clock = Math.min(TOTAL(), clock + dt);
+    else if (heading < 0 && !flights.length) clock = Math.max(0, clock - dt * TUNE.closeSpeed);
+    if (fade !== fadeTo) fade = fadeTo > fade ? Math.min(1, fade + dt / 0.32) : Math.max(0, fade - dt / 0.26);
+
+    if (heading > 0 && held === null) {
+      if (!played.open && clock > TUNE.openAt + 0.08) { played.open = true; sound('open', 0.9); }
+      const phase = clock < TUNE.openAt ? 'flying-in' : clock < TOTAL() ? 'opening' : 'reading';
+      if (phase === 'opening' && startSpread !== target && clock > TUNE.openAt + TUNE.openSeconds * 0.62) navigate(startSpread);
+      if (phase !== state.phase) {
+        state.phase = phase; emit();
+        if (phase === 'reading') { heading = 0; setPages(target); done?.(); done = null; }
+      }
+    } else if (heading < 0) {
+      if (!played.close && clock < TUNE.openAt + 0.1) { played.close = true; sound('close', 0.9); }
+      if (!played.slide && clock < 0.3) { played.slide = true; sound('slide', 0.7); }
+      const phase = clock > TUNE.openAt ? 'closing' : 'flying-out';
+      if (phase !== state.phase) { state.phase = phase; emit(); }
+    }
+    const focus = ctx.reducedMotion ? smooth(0, 1, fade) : smooth(0.12, 1.2, clock);
+    if (Math.abs(focus - state.focus) > 1e-4) state.focus = focus;
+    if ((heading < 0 && clock <= 0) || (fadeTo === 0 && fade === 0)) { finish(); return; }
+
+    const zk = 1 - Math.exp(-dt * 14);
+    if (Math.abs(zoom - zoomTo) + pan.distanceTo(panTo) > 1e-5) { zoom += (zoomTo - zoom) * zk; pan.lerp(panTo, zk); if (Math.abs(zoom - zoomTo) < 1e-3) zoom = zoomTo; settle = 0; }
+    else settle += dt;
+
+    launch();
+    if (state.phase === 'reading') updatePeek();
+    stepFlights(dt);
+    place();
+    light();
+    if (settle > 0.14 || wantKey === '') {
+      const px = (book.d.h * zoomTo / distance) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * ctx.viewport.height * ctx.viewport.dpr;
+      book.cache.setTarget(px);
+    }
+    request();
+    book.cache.update(ctx.time, flights.length > 0 || heading !== 0);
+    draw();
+    if (ghostFade > 0) {
+      ghostFade = Math.max(0, ghostFade - dt / 0.22);
+      for (const g of ghosts) { g.mat.uniforms.uAlpha.value = smooth(0, 1, ghostFade); g.mesh.visible = ghostFade > 0; }
+    }
+    updateCursor();
+  }
+
+  function finish() {
+    const b = book;
+    rig.visible = false; heading = 0; fade = fadeTo = 1;
+    clearFlights();
+    if (b) { for (const s of [...statics, ...ghosts, ...pool]) { s.mesh.removeFromParent(); s.mesh.visible = false; } trim.group.removeFromParent(); drop(b); }
+    book = null;
+    Object.assign(state, { phase: 'closed', left: null, right: null, zoom: 1, focus: 0 });
+    zoom = zoomTo = 1; pan.set(0, 0); panTo.set(0, 0); cursor = 'default';
+    done?.(); done = null; emit();
+  }
+
+  function updateCursor() {
+    if (!book || state.phase !== 'reading') { cursor = 'default'; return; }
+    if (zoomTo > 1.01) { cursor = 'grab'; return; }
+    if (drag?.flight) { cursor = 'grabbing'; return; }
+    const p = pick(hover);
+    if (!p || Math.abs(p.y) > book.d.H / 2 || Math.abs(p.x) > reach()) { cursor = 'default'; return; }
+    const side = p.x > 0 ? 1 : -1;
+    cursor = !canTurn(side) ? 'default' : Math.abs(p.x) > book.d.w * 0.8 ? 'grab' : 'pointer';
+  }
+
+  const clonePose = (p: BookPose): BookPose => ({ position: p.position.clone(), quaternion: p.quaternion.clone(), dims: { ...p.dims } });
+
+  const api: BookReader = {
+    tune: TUNE,
+    get cursor() { return cursor; },
+    state,
+    async prepare(source) {
+      if (prepared?.source === source) return prepared.art;
+      if (prepared) drop(prepared);
+      prepared = build(source);
+      await prepared.art;
+    },
+    open(source, from, startPage = 0) {
+      if (book) finish();
+      const b = prepared?.source === source ? prepared : build(source);
+      if (prepared && prepared !== b) drop(prepared);
+      prepared = null;
+      mount(b);
+      fromPose = clonePose(from);
+      startSpread = spreadOf(startPage);
+      spread = target = 0; clock = 0; heading = 1; held = null;
+      played.open = played.close = played.slide = false;
+      zoom = zoomTo = 1; pan.set(0, 0); panTo.set(0, 0);
+      fade = fadeTo = 1;
+      if (ctx.reducedMotion) { spread = target = startSpread; clock = TOTAL() - 1e-4; fade = 0; }
+      Object.assign(state, { phase: 'flying-in', left: null, right: null, pageCount: source.pageCount, zoom: 1, focus: 0 });
+      rig.visible = true;
+      place(); light(); b.cache.setTarget(1200); 
+      // Fetch the destination first; the pages riffled on the way are only glimpsed.
+      b.cache.want([2 * startSpread + 1, 2 * startSpread], [1, 2 * startSpread + 3, 2 * startSpread + 2], []);
+      wantKey = `0|0|0|${b.cache.level}|0|false`;
+      draw(); emit();
+      return new Promise<void>(res => { done = res; });
+    },
+    close(to) {
+      if (!book) return Promise.resolve();
+      done?.(); done = null;
+      fromPose = clonePose(to);
+      if (drag) endDrag();
+      zoomTo = 1; panTo.set(0, 0); state.zoom = 1;
+      target = current(); riffling = false;
+      for (const f of flights) send(f, f.goal, 0.16 + 0.1 * Math.abs(f.goal - f.q));
+      heading = -1; state.phase = 'closing';
+      if (ctx.reducedMotion) { heading = 0; fadeTo = 0; }
+      emit();
+      return new Promise<void>(res => { done = res; });
+    },
+    next() { if (book && state.phase !== 'closing' && state.phase !== 'flying-out') queue(1); },
+    prev() { if (book && state.phase !== 'closing' && state.phase !== 'flying-out') queue(-1); },
+    goTo(page) { if (!book) return; if (state.phase !== 'reading') startSpread = spreadOf(page); else if (!drag) navigate(spreadOf(page)); },
+    setZoom(z, ndc) {
+      if (!book || state.phase !== 'reading') return;
+      const next = Math.max(1, Math.min(TUNE.maxZoom, z)), v = halfView();
+      const cx = ndc ? ndc.x * v.x : 0, cy = ndc ? ndc.y * v.y : 0, r = next / zoomTo;
+      panTo.set(cx - (cx - panTo.x) * r, cy - (cy - panTo.y) * r);
+      zoomTo = next; clampPan(panTo, next);
+      if (next > 1.01) for (const f of flights) if (f.mode === 'peek') send(f, f.goal, 0.2);
+      if (Math.abs(state.zoom - next) > 1e-4) { state.zoom = next; emit(); }
+    },
+    pan(dx, dy) {
+      if (!book || zoomTo <= 1) return;
+      const v = halfView();
+      panTo.x += (dx / ctx.viewport.width) * 2 * v.x; panTo.y -= (dy / ctx.viewport.height) * 2 * v.y;
+      clampPan(panTo, zoomTo);
+    },
+    pointerDown(ndc) {
+      if (!book || state.phase !== 'reading' || zoomTo > 1.01) return false;
+      hover.copy(ndc);
+      const p = pick(ndc);
+      if (!p || Math.abs(p.y) > book.d.H / 2 + 0.004 || Math.abs(p.x) > reach()) return false;
+      const side = p.x > 0 ? 1 : -1, { w, h } = book.d;
+      drag = { side, s: Math.max(w * 0.4, Math.min(w, Math.abs(p.x))), y: Math.max(-h / 2, Math.min(h / 2, p.y)), ndc: ndc.clone(), down: ndc.clone(), at: ctx.time, flight: null, moved: false, x: p.x, py: p.y };
+      return true;
+    },
+    pointerMove(ndc) {
+      hover.copy(ndc);
+      if (!drag) return false;
+      drag.ndc.copy(ndc);
+      const mx = (ndc.x - drag.down.x) * camera.aspect, my = ndc.y - drag.down.y;
+      if (!drag.moved && Math.hypot(mx, my) > 0.014) { drag.moved = true; if (!ctx.reducedMotion) startDrag(drag); }
+      return true;
+    },
+    pointerUp(ndc) {
+      if (!drag) return false;
+      const d = drag; d.ndc.copy(ndc);
+      if (d.flight) { endDrag(); return true; }
+      drag = null;
+      const mx = (ndc.x - d.down.x) * camera.aspect;
+      if (!d.moved) queue(d.side);
+      else if (Math.abs(mx) > 0.12) queue(mx < 0 ? 1 : -1);
+      return true;
+    },
+    setBookmarks(p) { bookmarks = [...p]; trim.setPages(bookmarks); },
+    setPaperWarmth(v) { warmth = sat(v); },
+    onState(cb) { stateCbs.add(cb); return () => stateCbs.delete(cb); },
+    onSound(cb) { soundCbs.add(cb); return () => soundCbs.delete(cb); },
+    update,
+    setQuality(q: QualityTier) { book?.cache.setQuality(q); },
+    resize() { settle = 0; if (book) { place(); clampPan(panTo, zoomTo); } },
+    dispose() {
+      if (book) finish();
+      if (prepared) drop(prepared);
+      for (const s of [...statics, ...ghosts, ...pool]) s.dispose();
+      trim.dispose(); occlusion.dispose(); shared.uPaper.value.dispose(); shared.uMarble.value.dispose();
+      rig.removeFromParent(); for (const f of keepAlive) f();
+    },
+    debug: {
+      get timeline() { return clock / TOTAL(); },
+      hold(p) { held = p; if (p === null && heading === 0 && clock < TOTAL()) heading = 1; },
+      turn(q, corner = 0) {
+        frozen = null; clearFlights(); target = spread;
+        if (q === null || !book) return;
+        const f = spawn(spread, spread + 1, 1); if (!f) return;
+        f.q = q; frozen = { q, corner };
+        if (corner) { f.sheet.pose.curlAmount = 0.92; f.sheet.pose.phi = corner * 0.5; f.sheet.pose.twist = corner * 0.34; }
+        else { f.sheet.pose.phi = 0.06; f.sheet.pose.twist = 0.08; f.sheet.pose.curlAmount = 0.5; }
+      },
+      stats: () => ({ ...book?.cache.stats, spread, target, flights: flights.map(f => +f.q.toFixed(3)), clock, distance, zoom, free: free.length }),
+    },
+  };
+
+  function queue(d: 1 | -1) {
+    if (state.phase !== 'reading') { startSpread = Math.max(0, Math.min(book!.maxSpread, startSpread + d)); return; }
+    if (drag?.flight) return;
+    navigate(target + d);
+  }
+
+  warm();
+  return api;
+
+  /** Compiles every program against the pipeline's kind of target while the loading screen is still up. */
+  function warm() {
+    const rec: BookRecord = { id: 'warm', kind: 'text', title: 'Hearth', author: '', pageCount: 9, aspect: 0.7, addedAt: 0, lastOpenedAt: null, lastPage: 0, cover: new Blob(), accent: '#5a1f1c', ink: '#dcb667', bookmarks: [] };
+    const dims = bookDims(rec), d = caseDims(dims), casing = new BookCase(rec, dims, d, lights, shared, aniso), blk = new PageBlock(1, shared, new THREE.Color(), 0);
+    const g = new THREE.Group(); g.add(casing.mesh, blk.mesh, statics[0].mesh, trim.group);
+    statics[0].mesh.visible = true;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), prev = renderer.getRenderTarget();
+    try { renderer.setRenderTarget(rt); renderer.compile(g, camera, overlayScene); } catch (e) { console.warn('[book] warm-up skipped', e); }
+    renderer.setRenderTarget(prev); rt.dispose();
+    statics[0].mesh.visible = false; statics[0].mesh.removeFromParent(); trim.group.removeFromParent();
+    // Kept alive: disposing the last user of a program would throw the compiled program away.
+    keepAlive = [() => casing.dispose(), () => blk.dispose()];
+  }
+}
